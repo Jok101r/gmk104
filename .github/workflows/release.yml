@@ -115,7 +115,15 @@ jobs:
   # -------------------------------------------------------------------
   build-windows:
     needs: version-check
-    runs-on: windows-latest
+    # Pinned to windows-2022, not windows-latest: CMake's -G "Visual
+    # Studio 17 2022" generator (below) failed on windows-latest with
+    # "could not find any instance of Visual Studio" on a real run —
+    # windows-latest no longer guarantees a VS2022 install. GitLab's
+    # equivalent job (.gitlab-ci.yml) pins its own runner image the same
+    # way, for the same reason: match the generator string to a runner
+    # image known to have that exact VS version, rather than chasing
+    # whatever "latest" currently resolves to.
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - name: Install Qt
