@@ -1,0 +1,28 @@
+<RCC>
+    <qresource prefix="/qml">
+        <file alias="Main.qml">qml/Main.qml</file>
+        <file alias="Theme.qml">qml/Theme.qml</file>
+        <file alias="Sidebar.qml">qml/Sidebar.qml</file>
+        <file alias="StatusBar.qml">qml/StatusBar.qml</file>
+        <file alias="VirtualKeyboard.qml">qml/VirtualKeyboard.qml</file>
+        <file alias="ColorWheel.qml">qml/ColorWheel.qml</file>
+        <file alias="SVColorPicker.qml">qml/SVColorPicker.qml</file>
+        <file alias="DashboardPage.qml">qml/DashboardPage.qml</file>
+        <file alias="KeyboardPage.qml">qml/KeyboardPage.qml</file>
+        <file alias="KeyMappingPage.qml">qml/KeyMappingPage.qml</file>
+        <file alias="RgbHotkeysPage.qml">qml/RgbHotkeysPage.qml</file>
+        <file alias="LightingPage.qml">qml/LightingPage.qml</file>
+        <file alias="MacrosPage.qml">qml/MacrosPage.qml</file>
+        <file alias="ScreenPage.qml">qml/ScreenPage.qml</file>
+        <file alias="ProfilesPage.qml">qml/ProfilesPage.qml</file>
+        <file alias="SettingsPage.qml">qml/SettingsPage.qml</file>
+    </qresource>
+    <qresource prefix="/translations">
+        <file alias="zuoya_ru.qm">translations/zuoya_ru.qm</file>
+        <file alias="zuoya_fr.qm">translations/zuoya_fr.qm</file>
+        <file alias="zuoya_es.qm">translations/zuoya_es.qm</file>
+        <file alias="zuoya_pt.qm">translations/zuoya_pt.qm</file>
+        <file alias="zuoya_de.qm">translations/zuoya_de.qm</file>
+        <file alias="zuoya_zh.qm">translations/zuoya_zh.qm</file>
+    </qresource>
+</RCC>
