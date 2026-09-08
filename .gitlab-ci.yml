@@ -120,6 +120,16 @@ release-build:macos:
     - $(brew --prefix qt@6)/bin/macdeployqt build/app/zuoya-configurator.app -qmldir=resources/qml
     - mkdir dmg-root
     - cp -R build/app/zuoya-configurator.app "dmg-root/Zuoya Keyboard Configurator.app"
+    # Ad-hoc signature (no Apple Developer ID, no notarization — see
+    # installer/README.md): free, doesn't remove Gatekeeper's warning
+    # entirely, but turns the harsher "... is damaged and can't be
+    # opened" message (which right-click -> Open does NOT fix) into the
+    # milder "developer cannot be verified" one (which right-click ->
+    # Open does fix) for a fully unsigned build downloaded via a
+    # browser. --deep re-signs the Qt frameworks/plugins macdeployqt
+    # just bundled inside the .app, not just the outer wrapper.
+    - codesign --force --deep --sign - "dmg-root/Zuoya Keyboard Configurator.app"
+    - codesign --verify --deep --strict --verbose=2 "dmg-root/Zuoya Keyboard Configurator.app"
     - ln -s /Applications dmg-root/Applications
     - hdiutil create -volname "Zuoya Keyboard Configurator" -srcfolder dmg-root
         -ov -format UDZO "zuoya-configurator-${VERSION}-macos.dmg"
