@@ -1,125 +1,209 @@
 # Zuoya Keyboard Configurator
 
-Кроссплатформенное (изначально macOS-first) desktop-приложение для настройки
-механической клавиатуры **Zuoya GMK104**: RGB-подсветка, переназначение
-клавиш, макросы, встроенный экран, профили.
+Desktop application for configuring the **Zuoya GMK104** mechanical
+keyboard — RGB lighting, key/layer remapping, macros, the built-in
+screen (images/GIF, time), profiles. Written in **C++20 + Qt6/QML**,
+macOS-first initially, with an eye toward cross-platform support.
 
-> **Статус проекта: Phase 14 — запись макросов на устройство надёжна,
-> мультиязычный UI (6 языков); экран/подсветка(underglow)/синхронизация
-> времени подтверждены и реализованы по-настоящему.**
-> Функциональность: переназначение клавиш и слоёв, RGB-подсветка per-key
-> (brightness/effect/speed/color с live preview), локальный редактор
-> макросов, локальный менеджер профилей, **и, начиная с Phase 13, реальная
-> выгрузка изображений/GIF на встроенный экран (240×135, RGB565) плюс
-> синхронизация времени устройства** — через второй, независимый HID-канал
-> (usagePage=0xFF1C/usage=0x92), обнаруженный и подтверждённый реальным
-> USB-трафиком официального приложения на этой же клавиатуре (см.
-> `PROTOCOL.md`). Всё, что всё ещё не имеет подтверждённого протокола
-> (полный сброс к заводским настройкам — протестирован и подтверждённо не
-> реализован прошивкой), честно
-> реализовано только локально или отсутствует в UI — см. `PROTOCOL.md` за
-> полным реестром подтверждённых/неподтверждённых команд.
->
-> **Phase 14 (Макросы: запись на устройство + мультиязычный UI)**: буфер
-> макросов раньше молча не сохранялся при записи — прошивке требуется
-> ПОЛНАЯ транзакционная последовательность (`id_dynamic_keymap_macro_reset`
-> → байт 511 = `0xFF` → сами данные → байт 511 = `0x00`), не просто
-> `SetBuffer`-чанки; подтверждено round-trip тестом с реальным
-> отключением/переподключением устройства (`DeviceManager::
-> writeMacroBuffer()`). Заодно найдена и исправлена ошибка в базе кода
-> клавиши-триггера макроса: реально `0x7702 + номер_слота`, а не
-> `0x7700 + номер_слота` (стандартная QMK-формула) — старое "подтверждение"
-> проверяло только совпадение считанного байта с формулой, а не реальное
-> воспроизведение; исправлено после живого теста воспроизведения на 4
-> независимых кодах. См. `PROTOCOL.md`. Также добавлен полный перевод
-> интерфейса на 6 языков (ru/fr/es/pt/de/zh, файлы `resources/
-> translations/`) — включая обнаруженные и исправленные системные ловушки
-> Qt-локализации (namespace-контекст `tr()` в MOC, области сканирования
-> `lupdate`, пересборка `.qm` в ресурсах).
->
-> **Phase 11 (Stabilization)**: 96/96 unit-тестов зелёные под обычной
-> сборкой, а также под AddressSanitizer+UBSan и отдельно под
-> ThreadSanitizer — 0 предупреждений в обоих прогонах (`CommandQueue`/
-> `DeviceManager` активно многопоточны, и раньше в них уже находили
-> реальные гонки — см. `TESTING.md`). Добавлены stress/reconnect/malformed-
-> packet/JSON-fuzz тесты. Живой запуск приложения проверен как коротким
-> smoke-тестом, так и более длинным soak-прогоном (idle CPU, чистое
-> завершение, без крашей).
->
-> **Phase 12 (Windows/Linux Preparation)**: подтверждено отсутствие
-> macOS-связности в `core/`/`ui/` (только doc-комментарии упоминают IOKit
-> для контекста). Добавлена компилируемая scaffolding-реализация
-> `platform/windows/` и `platform/linux/` (`IKeyboardTransport`/
-> `IDeviceDiscovery`, честно возвращающие `NotImplemented` вместо
-> непроверенного HID-кода — см. `BUILDING.md`) — на реальных Windows/Linux
-> машинах `app` уже сейчас должен собираться и работать в
-> `ZUOYA_USE_MOCK_DEVICE`-режиме; настоящий HID-транспорт остаётся
-> будущей работой, требующей доступа к реальному железу для проверки, по
-> тому же принципу "не подтверждено — не реализовано", что применяется к
-> протоколу устройства.
+This project was developed for personal use, since there was no program for MacOS.
 
-## Возможности (целевые, по мере реализации фаз)
+![start](pics/1.png)
+![light](pics/2.png)
 
-- [x] Обнаружение HID-устройств на macOS через IOKit, включая нужную
-      клавиатуру (после ручной фильтрации/опознания пользователем) — Phase 2
-- [x] Диагностика/исследование HID-протокола — инструментарий готов,
-      обширные реальные данные с устройства собраны (Phase 3)
-- [x] Протокол RGB Matrix (яркость/эффект/скорость/цвет) — подтверждён round-trip (Phase 3)
-- [x] Протокол чтения/записи раскладки клавиш — подтверждён round-trip (Phase 3)
-- [x] `DeviceManager`/`CommandQueue`/`KeyboardProtocol` с timeout+retry (Phase 4)
-- [x] Безопасное чтение базовой информации с устройства (Phase 4)
-- [x] Современный UI: главное окно, sidebar, статус подключения, интерактивная схема клавиатуры (Phase 5)
-- [x] Переназначение клавиш и слои — запись в RAM устройства (Phase 6)
-- [x] RGB-подсветка: brightness/effect/speed/color, live preview (Phase 7)
-- [x] Макросы: локальный редактор + запись нажатий, чтение буфера устройства (Phase 8)
-- [x] Макросы: надёжная ЗАПИСЬ буфера на устройство (reset + транзакционный конверт по байту 511), верификация чтением после записи, drag-and-drop переупорядочивание событий (Phase 14)
-- [x] Экран: локальный image processing pipeline (Phase 9)
-- [x] Профили: локальные снимки (раскладка + подсветка), создание из устройства, экспорт/импорт JSON, применение в RAM устройства (Phase 10)
-- [x] Стабилизация: расширенное тестовое покрытие (stress/reconnect/malformed-packet), 0 находок под ASan/UBSan/TSan (Phase 11)
-- [x] Windows/Linux scaffolding: `IKeyboardTransport`/`IDeviceDiscovery` компилируются, честно возвращают `NotImplemented` до реализации на реальном железе (Phase 12)
-- [x] Реальная выгрузка изображений/GIF на экран, underglow-подсветка, синхронизация времени — второй HID-канал (0xFF1C/0x92), протокол подтверждён реальным трафиком + собственным round-trip тестом (Phase 13)
-- [x] Найден и исправлен баг `MacKeyboardTransport::open()` (сопоставление по locationId без usagePage/usage могло открыть не тот HID-интерфейс — Phase 13)
-- [x] `id_eeprom_reset` (сброс к заводским настройкам) протестирован на реальном устройстве с полным бэкапом/восстановлением — прошивка не реализует эту команду (Phase 13)
-- [x] Многоязычный интерфейс: 6 языков (ru/fr/es/pt/de/zh), полный C++/QML `tr()`/`qsTr()` пайплайн (Phase 14)
-- [ ] Сохранение в EEPROM, протокол knob, беспроводной режим (дальнейшее исследование)
-- [ ] Настоящая реализация `platform/windows`/`platform/linux` (требует доступа к реальным Windows/Linux машинам с устройством)
-- [ ] Собственный round-trip тест WRITE для экрана (READY/FRAME_DATA) нашим кодом — сейчас подтверждён только по чужому трафику на этом же устройстве
+## About the project
 
-## Поддерживаемые платформы
+The Zuoya GMK104 has no official protocol documentation — only a
+source-less Windows utility from the manufacturer. So the entire HID
+protocol in this project was **reverse-engineered by hand** on real
+hardware: brute-forcing command ids, cross-checking against the open
+VIA/QMK protocol (the keyboard turned out to be mostly VIA-compatible),
+capturing and parsing real USB traffic from the official application
+(`gmk104.pcapng`), and in one case — decompiling a third-party OTA tool.
 
-| Платформа | Статус |
+Core project principle: **nothing is considered working until it's
+verified experimentally**. Every capability in `PROTOCOL.md` is
+tagged with a confidence level — from "round-trip verified on real
+hardware" to "just a hypothesis based on id-range coincidence." The UI
+does not show features that lack a confirmed protocol (see
+`core/Capabilities/DeviceCapabilities.h`) — for example, the
+application deliberately has no "Reset to factory settings" button,
+because `id_eeprom_reset` was tested and confirmed to do nothing on
+this firmware.
+
+Details of the protocol research, including bugs found and fixed along
+the way (broken HID interface selection, wrong macro-key code base,
+unreliable macro buffer writes) — see `PROTOCOL.md`.
+
+## Features
+
+- **Key remapping** — 4 layout layers, reads/writes the keyboard buffer
+  directly (not by matrix coordinates — the device doesn't support that
+  mode).
+- **RGB lighting (RGB Matrix)** — brightness, effect, speed, color, live
+  preview. Per-key lighting is not supported by the protocol (no
+  separate channel found).
+- **RGB Hotkeys** — assign hardware lighting hotkey codes
+  (`RGB_TOG`/`RGB_MOD`/`RGB_SPI`/`RGB_SPD`, etc.) to any key.
+- **Macros** — local action editor (tap/down/up/delay,
+  drag-and-drop), 16 slots, reliable device writes with
+  read-back verification.
+- **Screen** — upload images and animations (240x135, RGB565) to both
+  memory slots, configure underglow lighting, and sync the device
+  clock — via a separate HID channel.
+- **Profiles** — local settings snapshots (layout + lighting), created
+  from the current device state, import/export as JSON.
+- **UI in 6 languages** — ru/fr/es/pt/de/zh.
+
+What is **not** implemented and why — see the "Known limitations"
+section below and the full registry in `PROTOCOL.md`.
+
+## Supported platforms
+
+| Platform | Status |
 |---|---|
-| macOS (Apple Silicon / Intel) | Основная платформа — собирается, тестируется, проверяется живым запуском на каждой фазе |
-| Windows 10/11 | Scaffolding готов (Phase 12) — `app` должен собираться и работать в mock-режиме; реальный HID-транспорт не реализован, не проверено на реальной машине |
-| Linux (x86_64) | Scaffolding готов (Phase 12) — та же ситуация, что и Windows |
+| macOS (Apple Silicon / Intel) | Primary platform — fully working, including the real HID transport (IOKit) |
+| Windows 10/11 | The app builds and runs, but the real HID transport is **not implemented** (see below) — only works in mock mode |
+| Linux (x86_64) | Same situation as Windows |
 
-## Быстрый старт
+`core/` and `ui/` are fully OS-independent, written in portable
+C++/Qt — the limitation is confined to `platform/windows` and
+`platform/linux`, where each transport method honestly returns
+`NotImplemented` instead of unverified code: the project had no access
+to real Windows/Linux machines with this device to verify a
+`hid.dll`/`SetupAPI` or `hidraw`/`udev` implementation as rigorously as
+the protocol was verified on macOS. Headers under `platform/windows/`,
+`platform/linux/` contain a plan for future implementation.
 
-См. [`BUILDING.md`](BUILDING.md).
+## Connecting the keyboard
+
+The application talks to the keyboard directly over HID, without
+additional drivers — you just need a **USB-C** cable (the device
+physically has Bluetooth/2.4G wireless modes, but the switching/
+operating protocol over them hasn't been researched — use a wired
+connection).
+
+### macOS
+
+1. Connect the keyboard via USB-C.
+2. On the first access to HID devices, macOS may prompt for the
+   **Input Monitoring** permission:
+   - System Settings → Privacy & Security → Input Monitoring.
+   - Enable the toggle for the terminal (if launching from one) and
+     for `zuoya-configurator`/`zuoya-diagnostics`.
+   - If the app isn't in the list yet — run
+     `zuoya-diagnostics list` once (macOS usually adds an entry
+     automatically on the first access attempt), then enable the
+     permission and run it again.
+3. Check that the device is visible to the system:
+   ```bash
+   ./build/diagnostics/zuoya-diagnostics list --filter zuoya
+   ```
+   The keyboard is identified by `VID=0x320F`, `PID=0x5055`,
+   manufacturer string `RDR`, product string `ZUOYA GMK104`. The
+   device exposes 4 HID interfaces simultaneously — that's normal, the
+   app itself picks the right (command) interface by
+   `usagePage`/`usage`.
+4. Launch `zuoya-configurator` — on a normal connection the status in
+   the sidebar should switch to "Connected" automatically.
+
+**If the device isn't found**: most often this is a missing Input
+Monitoring permission — the symptom looks exactly like that (`list`
+doesn't show the device, `watch`/`send` in diagnostics fail with
+`OpenFailed`/`PermissionDenied`).
+
+### Windows / Linux
+
+The real HID connection isn't implemented yet (see the platform table
+above). The app can be built and run with `ZUOYA_USE_MOCK_DEVICE=ON`
+to test the interface against a simulated device — connecting to a
+real keyboard won't work yet.
+
+## Building and running
+
+Full instructions for all three platforms, the list of CMake options,
+and troubleshooting common problems — in [`BUILDING.md`](BUILDING.md).
+Quick start for macOS:
 
 ```bash
+# Dependencies
+xcode-select --install
+brew install cmake qt@6
+export CMAKE_PREFIX_PATH="$(brew --prefix qt@6)"
+
+# Build + tests
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
+cmake --build build -j
 ctest --test-dir build --output-on-failure
 
-# Diagnostic CLI (macOS): перечислить все HID-устройства в системе
-./build/diagnostics/zuoya-diagnostics list
+# Run the GUI application
+./build/app/zuoya-configurator.app/Contents/MacOS/zuoya-configurator
 
-# ...и попробовать найти клавиатуру по подстроке в имени:
+# Diagnostic CLI — low-level HID polling with no protocol assumptions
+./build/diagnostics/zuoya-diagnostics list
 ./build/diagnostics/zuoya-diagnostics list --filter zuoya
 ```
 
-## Релизы
+Verify the build without a real device (mock transport):
 
-Инсталляторы под macOS (`.dmg`), Windows (`.exe`) и Linux (`.AppImage`)
-собираются автоматически в GitLab CI по git-тегу вида `v1.0.0` — см.
-[`.gitlab-ci.yml`](.gitlab-ci.yml) и [`installer/README.md`](installer/README.md)
-(там же — про отсутствие подписи/нотаризации у собранных файлов).
+```bash
+cmake -S . -B build-mock -DCMAKE_BUILD_TYPE=Debug -DZUOYA_USE_MOCK_DEVICE=ON
+cmake --build build-mock -j
+```
 
-## Документация
+## Testing
 
-- [`ARCHITECTURE.md`](ARCHITECTURE.md) — устройство модулей и потоковая модель.
-- [`PROTOCOL.md`](PROTOCOL.md) — HID-протокол устройства (заполняется по мере
-  экспериментального исследования, начиная с Phase 3).
-- [`BUILDING.md`](BUILDING.md) — сборка на macOS/Windows/Linux.
-- [`TESTING.md`](TESTING.md) — запуск тестов, mock-режим, protocol fixtures.
+96 unit tests (GoogleTest), green under a normal build, as well as
+under AddressSanitizer+UBSan and ThreadSanitizer. More details,
+including running a specific suite and the sanitizer runs — in
+[`TESTING.md`](TESTING.md).
+
+```bash
+ctest --test-dir build --output-on-failure
+./build/tests/zuoya_core_tests --gtest_filter=CommandQueueTest.*
+```
+
+## Known limitations
+
+- **Reset to factory settings** — the command was tested on real
+  hardware; the firmware doesn't implement it. The app has no such
+  button.
+- **Real HID transport on Windows/Linux** — not implemented (see
+  above), no access to hardware to verify it.
+- **Per-key RGB lighting** — no protocol channel found.
+- **Win/Mac modifier layout switching and wireless mode switching** —
+  physically present on the device, command not identified.
+- **Battery level** — command not found.
+- **Uploading images to the screen** — the format is confirmed from
+  real traffic of the official application on this same device, but
+  this project's own round-trip write test (not just reading) hasn't
+  been done yet.
+- **Saving settings to non-volatile memory on power-off without
+  reconnecting** (`id_custom_save`) — the command was deliberately
+  never invoked (risk for an undocumented command); all confirmed
+  writes were verified only via reconnection (disconnect/connect), not
+  via a full power cycle.
+
+The full registry of confirmed/unconfirmed protocol commands, with the
+methodology and confidence level for each item — in `PROTOCOL.md`.
+
+## Releases
+
+Installers for macOS (`.dmg`), Windows (`.exe`, Inno Setup), and Linux
+(`.AppImage`) are built automatically in GitLab CI on a git tag of the
+form `v1.0.0` — see [`.gitlab-ci.yml`](.gitlab-ci.yml). None of the
+three installers is signed or notarized (no developer certificate) —
+on first launch Gatekeeper/SmartScreen will show a warning; how to get
+past it — in [`installer/README.md`](installer/README.md).
+
+## Documentation
+
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — module layout, layers,
+  threading model.
+- [`PROTOCOL.md`](PROTOCOL.md) — the device's HID protocol: what's
+  confirmed, what isn't, and exactly how it was verified.
+- [`BUILDING.md`](BUILDING.md) — detailed build instructions for
+  macOS/Windows/Linux, CMake options, common problems.
+- [`TESTING.md`](TESTING.md) — running tests, mock mode, protocol
+  fixtures, sanitizer runs.
+- [`installer/README.md`](installer/README.md) — about building
+  installers and the lack of signing/notarization.

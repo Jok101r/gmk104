@@ -1,0 +1,297 @@
+# .gitlab-ci.yml — Zuoya Keyboard Configurator
+#
+# Two independent scenarios:
+#   1. test:linux — on every push/MR (except tag pipelines), a quick
+#      check (Debug + mock mode + ctest) on Linux.
+#   2. release-build:* + upload + release — only on a git tag of the
+#      form vX.Y.Z: a Release build for all 3 platforms, packaging into
+#      installers (.dmg / .exe / .AppImage) and publishing a GitLab
+#      Release with the files attached.
+#
+# Local (non-CI) build — see BUILDING.md. About the lack of signing/
+# notarization on the built installers — installer/README.md.
+#
+# NOTE: releases are ALSO built and published independently on GitHub,
+# via .github/workflows/release.yml (GitHub Actions), triggered by the
+# same vX.Y.Z tag once it reaches GitHub through this project's
+# GitLab -> GitHub push mirror (Settings -> Repository -> Mirroring
+# repositories). That workflow does its own build on GitHub-hosted
+# runners — it does not reuse anything from this file or from GitLab's
+# package registry, and in particular it does NOT hit the macOS
+# runner-tier problem described below, since GitHub's free tier includes
+# macOS runners (see the comment at the top of that workflow file for
+# the cost caveat on private repos).
+#
+# IMPORTANT about runners (checked against docs.gitlab.com/ci/runners/hosted_runners/
+# at the time of writing, September 2026 — GitLab's tags/images change,
+# check the docs if a job doesn't start with "no matching runner"):
+#   - Linux: no tag is strictly required (it works on the default
+#     shared runner too), here "saas-linux-medium-amd64" is used —
+#     compiling + Qt6 is heavier than the default "small" runner.
+#     If that tag doesn't exist on your plan — just remove tags: from
+#     release-build:linux.
+#   - Windows (saas-windows-medium-amd64): available on the Free tier too.
+#   - macOS (saas-macos-medium-m1): available ONLY on Premium/Ultimate
+#     or for projects in GitLab's open source program — on a regular
+#     Free account release-build:macos won't start ("no matching
+#     runner"). In that case either remove the job (the GitHub Actions
+#     workflow above still covers macOS), or build the .dmg manually per
+#     BUILDING.md and attach it to the release manually via the GitLab UI.
+
+stages:
+  - test
+  - release-build
+  - upload
+  - release
+
+variables:
+  # The Qt version aqtinstall pulls for the Windows build. Check the
+  # current stable version (aqt list-qt windows desktop) when
+  # updating — this is just a pinned value for build
+  # reproducibility.
+  QT_VERSION_WINDOWS: "6.8.2"
+
+.release_rules: &release_rules
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+
+# ---------------------------------------------------------------------------
+# TEST — every push/MR, except tag pipelines (there each platform already
+# runs ctest inside its own release-build:*, no need to duplicate).
+# ---------------------------------------------------------------------------
+test:linux:
+  stage: test
+  image: ubuntu:24.04
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - when: on_success
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq cmake g++ git qt6-base-dev qt6-declarative-dev
+        qt6-tools-dev qt6-tools-dev-tools libgl1-mesa-dev
+  script:
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DZUOYA_USE_MOCK_DEVICE=ON
+    - cmake --build build -j$(nproc)
+    - ctest --test-dir build --output-on-failure
+
+# ---------------------------------------------------------------------------
+# The tag must match PROJECT_VERSION in CMakeLists.txt — otherwise file
+# names and the release title will diverge from what's actually baked
+# into the built binaries (MACOSX_BUNDLE_*_VERSION etc.). Better to fail
+# explicitly here than ship a release with a mismatched version.
+# ---------------------------------------------------------------------------
+version-check:
+  stage: release-build
+  image: ubuntu:24.04
+  <<: *release_rules
+  script:
+    - |
+      CMAKE_VERSION=$(grep -m1 -E '^\s*VERSION\s+[0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+      TAG_VERSION="${CI_COMMIT_TAG#v}"
+      echo "CMakeLists.txt VERSION: $CMAKE_VERSION"
+      echo "Tag:                    $CI_COMMIT_TAG ($TAG_VERSION)"
+      if [ "$CMAKE_VERSION" != "$TAG_VERSION" ]; then
+        echo "ERROR: tag $CI_COMMIT_TAG does not match VERSION in CMakeLists.txt ($CMAKE_VERSION)."
+        echo "Fix project(... VERSION $TAG_VERSION ...) and recreate the tag, or create tag v$CMAKE_VERSION."
+        exit 1
+      fi
+
+# ---------------------------------------------------------------------------
+# macOS — .dmg. No code signing/notarization (see installer/README.md) —
+# Gatekeeper will require "Open" via right-click on first launch.
+# ---------------------------------------------------------------------------
+release-build:macos:
+  stage: release-build
+  needs: ["version-check"]
+  tags:
+    - saas-macos-medium-m1
+  image: macos-26-xcode-26
+  <<: *release_rules
+  script:
+    - brew install cmake qt@6
+    - export CMAKE_PREFIX_PATH="$(brew --prefix qt@6)"
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build -j
+    - ctest --test-dir build --output-on-failure
+    - VERSION="${CI_COMMIT_TAG#v}"
+    - $(brew --prefix qt@6)/bin/macdeployqt build/app/zuoya-configurator.app -qmldir=resources/qml
+    - mkdir dmg-root
+    - cp -R build/app/zuoya-configurator.app "dmg-root/Zuoya Keyboard Configurator.app"
+    - ln -s /Applications dmg-root/Applications
+    - hdiutil create -volname "Zuoya Keyboard Configurator" -srcfolder dmg-root
+        -ov -format UDZO "zuoya-configurator-${VERSION}-macos.dmg"
+  artifacts:
+    paths:
+      - "*.dmg"
+    expire_in: 30 days
+
+# ---------------------------------------------------------------------------
+# Windows — .exe (Inno Setup, installer/windows/zuoya-configurator.iss).
+# No code signing — SmartScreen will show a warning on first launch.
+#
+# Qt architecture is win64_msvc2022_64, not win64_msvc2019_64: as of Qt
+# 6.8, aqtinstall's package feed no longer ships an msvc2019 build for
+# 64-bit desktop (confirmed by a real pipeline failure — "packages
+# ['qt_base'] were not found while parsing XML" — when this job still
+# requested msvc2019_64) — msvc2022_64 matches the VS 2022 generator
+# already used below anyway. If a future Qt version drops msvc2022_64
+# too, `aqt list-qt windows desktop --arch $QT_VERSION_WINDOWS` (run
+# from this same before_script) will show what's actually available.
+# ---------------------------------------------------------------------------
+release-build:windows:
+  stage: release-build
+  needs: ["version-check"]
+  tags:
+    - saas-windows-medium-amd64
+  <<: *release_rules
+  before_script:
+    - pip install aqtinstall
+    - python -m aqt install-qt windows desktop $env:QT_VERSION_WINDOWS win64_msvc2022_64 -O C:\Qt
+    - choco install innosetup -y --no-progress
+  script:
+    - $env:CMAKE_PREFIX_PATH = "C:\Qt\$env:QT_VERSION_WINDOWS\msvc2022_64"
+    # zuoya_core_tests.exe links Qt6::Core (needed for the Profile/
+    # KeyboardLayout tests) — gtest_discover_tests() runs that binary
+    # right after linking (a POST_BUILD step, during `cmake --build`,
+    # before ctest and before windeployqt ever runs), so Qt6Core.dll
+    # must already be reachable at that point or the run fails with
+    # 0xc0000135 (STATUS_DLL_NOT_FOUND) and takes the whole build down
+    # with it — confirmed by a real pipeline failure. Prepending Qt's
+    # bin/ to PATH here covers it.
+    - $env:PATH = "C:\Qt\$env:QT_VERSION_WINDOWS\msvc2022_64\bin;" + $env:PATH
+    - cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+    - cmake --build build --config Release -j
+    - ctest --test-dir build -C Release --output-on-failure
+    - $VERSION = $env:CI_COMMIT_TAG.TrimStart("v")
+    - '& "C:\Qt\$env:QT_VERSION_WINDOWS\msvc2022_64\bin\windeployqt.exe" --release --qmldir resources\qml build\app\Release\zuoya-configurator.exe'
+    # SourceDir must be absolute: Inno Setup resolves a relative [Files]
+    # Source path against the .iss script's OWN directory
+    # (installer\windows\), not the job's working directory — a bare
+    # "build\app\Release" made it look for
+    # installer\windows\build\app\Release\* and fail with "No files
+    # found matching" (confirmed by a real pipeline run). CI_PROJECT_DIR
+    # is GitLab's own absolute path to the checkout, already in native
+    # Windows form on a Windows runner.
+    - '& "C:\Program Files (x86)\Inno Setup 6\iscc.exe" installer\windows\zuoya-configurator.iss "/DAppVersion=$VERSION" "/DSourceDir=$env:CI_PROJECT_DIR\build\app\Release"'
+  artifacts:
+    paths:
+      - installer\windows\Output\*.exe
+    expire_in: 30 days
+
+# ---------------------------------------------------------------------------
+# Linux — .AppImage (linuxdeploy + linuxdeploy-plugin-qt). HID for Linux
+# is currently scaffolding (platform/linux/*, NotImplemented) — the UI
+# will launch but won't find a real keyboard, see the warning in the
+# release description below (job "release").
+# ---------------------------------------------------------------------------
+release-build:linux:
+  stage: release-build
+  needs: ["version-check"]
+  image: ubuntu:24.04
+  tags:
+    - saas-linux-medium-amd64
+  <<: *release_rules
+  variables:
+    DEBIAN_FRONTEND: noninteractive
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq cmake g++ git qt6-base-dev qt6-declarative-dev
+        qt6-tools-dev qt6-tools-dev-tools libgl1-mesa-dev wget file
+  script:
+    - cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+    - cmake --build build -j$(nproc)
+    - ctest --test-dir build --output-on-failure
+    - VERSION="${CI_COMMIT_TAG#v}"
+    - mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/256x256/apps
+        AppDir/usr/share/applications
+    - cp build/app/zuoya-configurator AppDir/usr/bin/
+    - cp resources/icons/gmk104-1024.png
+        AppDir/usr/share/icons/hicolor/256x256/apps/zuoya-configurator.png
+    - |
+      cat > AppDir/usr/share/applications/zuoya-configurator.desktop << 'EOF'
+      [Desktop Entry]
+      Type=Application
+      Name=Zuoya Keyboard Configurator
+      Exec=zuoya-configurator
+      Icon=zuoya-configurator
+      Categories=Utility;
+      EOF
+    - wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage -O linuxdeploy
+    - wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage -O linuxdeploy-plugin-qt
+    - chmod +x linuxdeploy linuxdeploy-plugin-qt
+    - export APPIMAGE_EXTRACT_AND_RUN=1
+    - export QML_SOURCES_PATHS="$(pwd)/resources/qml"
+    - ./linuxdeploy --appdir AppDir --plugin qt --output appimage
+    - mv Zuoya*.AppImage "zuoya-configurator-${VERSION}-linux-x86_64.AppImage"
+  artifacts:
+    paths:
+      - "*.AppImage"
+    expire_in: 30 days
+
+# ---------------------------------------------------------------------------
+# Uploads all three installers to the project's Generic Package
+# Registry — the GitLab Release (next job) links to the files here by
+# URL, since it can't attach job artifacts directly.
+# ---------------------------------------------------------------------------
+upload:
+  stage: upload
+  image: curlimages/curl:latest
+  needs:
+    - release-build:macos
+    - release-build:windows
+    - release-build:linux
+  <<: *release_rules
+  script:
+    - |
+      VERSION="${CI_COMMIT_TAG#v}"
+      echo "VERSION=${VERSION}" > release.env
+      PACKAGE_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/zuoya-configurator/${VERSION}"
+      find . -maxdepth 4 \( -iname "*.dmg" -o -iname "*.exe" -o -iname "*.AppImage" \) | while read -r f; do
+        name=$(basename "$f")
+        echo "Uploading ${name} -> ${PACKAGE_URL}/${name}"
+        curl --fail --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file "$f" "${PACKAGE_URL}/${name}"
+      done
+  artifacts:
+    reports:
+      dotenv: release.env
+
+# ---------------------------------------------------------------------------
+# GitLab Release with the installers attached. $VERSION comes from the
+# upload job's dotenv artifact — release-cli doesn't support bash
+# substitutions like ${CI_COMMIT_TAG#v}, only a plain variable.
+# ---------------------------------------------------------------------------
+release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  needs:
+    - upload
+  <<: *release_rules
+  script:
+    - echo "Publishing release $CI_COMMIT_TAG"
+  release:
+    tag_name: "$CI_COMMIT_TAG"
+    name: "Zuoya Keyboard Configurator $CI_COMMIT_TAG"
+    description: |
+      Installers for all three platforms are built from the same code.
+      On macOS the keyboard is genuinely detected and configured (the
+      HID transport is implemented and verified on real hardware). On
+      Windows and Linux the HID transport is NOT implemented yet (see
+      `platform/windows`/`platform/linux` — honest `NotImplemented`
+      stubs, not pretending to work) — the UI launches but won't find a
+      real keyboard. See README.md/BUILDING.md in the repository for
+      details.
+
+      Installers are unsigned (no code-signing certificates) — macOS/
+      Windows will show an "unknown publisher" warning on first launch,
+      see installer/README.md for how to get past it.
+    assets:
+      links:
+        - name: "macOS (.dmg)"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/zuoya-configurator/${VERSION}/zuoya-configurator-${VERSION}-macos.dmg"
+        - name: "Windows (.exe)"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/zuoya-configurator/${VERSION}/zuoya-configurator-${VERSION}-windows-x64.exe"
+        - name: "Linux (.AppImage)"
+          url: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/zuoya-configurator/${VERSION}/zuoya-configurator-${VERSION}-linux-x86_64.AppImage"

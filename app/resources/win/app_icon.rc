@@ -1,0 +1,5 @@
+// The .exe icon for the Windows build — analogous to MACOSX_BUNDLE_ICON_FILE
+// for macOS (see app/CMakeLists.txt, WIN32 branch). The path below is
+// relative to this .rc file, so windres/rc will find it regardless of
+// where the build itself is run from.
+IDI_ICON1 ICON "../../../resources/icons/gmk104.ico"

@@ -1,0 +1,254 @@
+# release.yml — Zuoya Keyboard Configurator
+#
+# Builds installers for all three platforms directly on GitHub-hosted
+# runners and publishes them as a GitHub Release. This is independent of
+# .gitlab-ci.yml — it does not reuse anything built on GitLab, it builds
+# from scratch on GitHub's own macOS/Windows/Linux runners.
+#
+# Trigger: a `vX.Y.Z` tag arriving on this repo. If this repo is the
+# GitHub side of a GitLab -> GitHub push mirror (Settings -> Repository
+# -> Mirroring repositories on the GitLab project), that happens
+# automatically shortly after the tag is pushed on GitLab — nothing to
+# do here manually beyond having the mirror configured. Tagging directly
+# on GitHub also works, if you ever push code here directly.
+#
+# Why this exists as a SEPARATE workflow instead of extending
+# .gitlab-ci.yml's release:github job: GitLab's shared macOS runner
+# (release-build:macos in .gitlab-ci.yml) requires a paid GitLab
+# tier/plan — see the comment block at the top of .gitlab-ci.yml.
+# GitHub Actions' macOS runners are available on the free tier for
+# public repos (unlimited minutes) and on the free tier for private
+# repos too, though private-repo macOS jobs consume the monthly minutes
+# quota at a 10x multiplier versus Linux — so this workflow is the
+# actual working path to a macOS build without upgrading anything, at
+# least for a public repo.
+#
+# No manual token setup needed: `secrets.GITHUB_TOKEN` is provided
+# automatically by GitHub Actions for every run, scoped to this repo,
+# and the `release` job below is granted `contents: write` explicitly so
+# that token can publish a release.
+#
+# Honesty note (same principle as the rest of this project — PROTOCOL.md
+# etc. — don't claim untested things work): this workflow was written
+# and reviewed but NOT run yet in a real GitHub Actions environment
+# (no access to trigger one from here). The individual commands mirror
+# .gitlab-ci.yml's already-used build steps closely, but the very first
+# real tag push is the actual test — check the Actions tab and be ready
+# to adjust a step if something about a specific runner image differs.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+jobs:
+  # -------------------------------------------------------------------
+  # Tag must match PROJECT_VERSION in CMakeLists.txt — same check as
+  # version-check in .gitlab-ci.yml, so a mismatched tag fails fast
+  # instead of shipping a release whose filenames disagree with the
+  # version baked into the binaries.
+  # -------------------------------------------------------------------
+  version-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify tag matches CMakeLists.txt VERSION
+        run: |
+          CMAKE_VERSION=$(grep -m1 -E '^\s*VERSION\s+[0-9]+\.[0-9]+\.[0-9]+' CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          echo "CMakeLists.txt VERSION: $CMAKE_VERSION"
+          echo "Tag: $GITHUB_REF_NAME ($TAG_VERSION)"
+          if [ "$CMAKE_VERSION" != "$TAG_VERSION" ]; then
+            echo "ERROR: tag $GITHUB_REF_NAME does not match VERSION in CMakeLists.txt ($CMAKE_VERSION)."
+            echo "Fix project(... VERSION $TAG_VERSION ...) and recreate the tag, or create tag v$CMAKE_VERSION."
+            exit 1
+          fi
+
+  # -------------------------------------------------------------------
+  # macOS — .dmg. Real HID transport (IOKit), fully working. No code
+  # signing/notarization (see installer/README.md) — Gatekeeper will
+  # require "Open" via right-click on first launch.
+  #
+  # Uses jurplel/install-qt-action instead of a hand-rolled `aqt
+  # install-qt` call (like .gitlab-ci.yml's Windows job uses) on
+  # purpose: that GitLab job broke when Qt 6.8 dropped the
+  # win64_msvc2019_64 architecture package — this action resolves the
+  # correct architecture per Qt version/OS itself instead of a
+  # hardcoded string that goes stale as Qt's package layout changes.
+  # -------------------------------------------------------------------
+  build-macos:
+    needs: version-check
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.2"
+          host: "mac"
+          target: "desktop"
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Package .dmg
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          macdeployqt build/app/zuoya-configurator.app -qmldir=resources/qml
+          mkdir dmg-root
+          cp -R build/app/zuoya-configurator.app "dmg-root/Zuoya Keyboard Configurator.app"
+          ln -s /Applications dmg-root/Applications
+          hdiutil create -volname "Zuoya Keyboard Configurator" -srcfolder dmg-root \
+            -ov -format UDZO "zuoya-configurator-${VERSION}-macos.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-installer
+          path: "*.dmg"
+
+  # -------------------------------------------------------------------
+  # Windows — .exe (Inno Setup, installer/windows/zuoya-configurator.iss).
+  # No code signing — SmartScreen will show a warning on first launch.
+  # -------------------------------------------------------------------
+  build-windows:
+    needs: version-check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.2"
+          host: "windows"
+          target: "desktop"
+      - name: Verify Qt is on PATH
+        shell: pwsh
+        run: |
+          # zuoya_core_tests.exe links Qt6::Core (needed for the Profile/
+          # KeyboardLayout tests) — gtest_discover_tests() runs that binary
+          # right after linking (a POST_BUILD step, during `cmake --build`,
+          # well before windeployqt gets a chance to run on anything). If
+          # Qt6Core.dll isn't reachable at that exact moment, the run fails
+          # with 0xc0000135 (STATUS_DLL_NOT_FOUND) and takes the whole
+          # build down with it — confirmed on the equivalent GitLab CI job.
+          # jurplel/install-qt-action is documented to add Qt's bin/ to
+          # PATH for the rest of the job already, so this should be a
+          # no-op — it's here to fail loudly and early with a clear
+          # message instead of a cryptic MSBuild error further down, in
+          # case that ever isn't true for some version/runner combination.
+          $qt = Get-Command windeployqt.exe -ErrorAction SilentlyContinue
+          if (-not $qt) {
+            Write-Error "Qt's bin/ directory (windeployqt.exe, Qt6Core.dll, ...) is not on PATH after install-qt-action. zuoya_core_tests.exe will crash with 0xc0000135 at build time. Add Qt's bin/ to `$env:PATH explicitly before the Build step."
+            exit 1
+          }
+          Write-Host "Qt bin/ on PATH: $($qt.Source)"
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build
+        run: |
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+          cmake --build build --config Release -j
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package .exe
+        shell: pwsh
+        run: |
+          $VERSION = "${env:GITHUB_REF_NAME}".TrimStart("v")
+          windeployqt --release --qmldir resources\qml build\app\Release\zuoya-configurator.exe
+          # SourceDir must be absolute — Inno Setup resolves a relative
+          # [Files] Source path against the .iss script's OWN directory
+          # (installer\windows\), not the job's working directory, so a
+          # bare "build\app\Release" fails with "No files found matching"
+          # (confirmed on the equivalent GitLab CI job). GITHUB_WORKSPACE
+          # is GitHub Actions' own absolute path to the checkout.
+          & "C:\Program Files (x86)\Inno Setup 6\iscc.exe" installer\windows\zuoya-configurator.iss "/DAppVersion=$VERSION" "/DSourceDir=$env:GITHUB_WORKSPACE\build\app\Release"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: installer\windows\Output\*.exe
+
+  # -------------------------------------------------------------------
+  # Linux — .AppImage (linuxdeploy + linuxdeploy-plugin-qt). HID for
+  # Linux is currently scaffolding (platform/linux/*, NotImplemented) —
+  # the UI will launch but won't find a real keyboard, see the note in
+  # the release body below.
+  # -------------------------------------------------------------------
+  build-linux:
+    needs: version-check
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.2"
+          host: "linux"
+          target: "desktop"
+      - name: Install build dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq wget file libgl1-mesa-dev
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)"
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Package .AppImage
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p AppDir/usr/bin AppDir/usr/share/icons/hicolor/256x256/apps \
+            AppDir/usr/share/applications
+          cp build/app/zuoya-configurator AppDir/usr/bin/
+          cp resources/icons/gmk104-1024.png \
+            AppDir/usr/share/icons/hicolor/256x256/apps/zuoya-configurator.png
+          cat > AppDir/usr/share/applications/zuoya-configurator.desktop << 'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=Zuoya Keyboard Configurator
+          Exec=zuoya-configurator
+          Icon=zuoya-configurator
+          Categories=Utility;
+          EOF
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage -O linuxdeploy
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage -O linuxdeploy-plugin-qt
+          chmod +x linuxdeploy linuxdeploy-plugin-qt
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          export QML_SOURCES_PATHS="$(pwd)/resources/qml"
+          ./linuxdeploy --appdir AppDir --plugin qt --output appimage
+          mv Zuoya*.AppImage "zuoya-configurator-${VERSION}-linux-x86_64.AppImage"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-installer
+          path: "*.AppImage"
+
+  # -------------------------------------------------------------------
+  # Collect all three installers and publish a GitHub Release for the
+  # tag. Uses the auto-provided GITHUB_TOKEN (no PAT, no manually
+  # configured secret) — `permissions: contents: write` on this job is
+  # what grants that token release-creation rights.
+  # -------------------------------------------------------------------
+  release:
+    needs: [build-macos, build-windows, build-linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Zuoya Keyboard Configurator ${{ github.ref_name }}"
+          files: |
+            dist/macos-installer/*.dmg
+            dist/windows-installer/*.exe
+            dist/linux-installer/*.AppImage
+          body: |
+            Installers for all three platforms, built from the same code directly on GitHub Actions.
+
+            On macOS the keyboard is genuinely detected and configured (the HID transport is implemented and verified on real hardware). On Windows and Linux the HID transport is NOT implemented yet (see `platform/windows`/`platform/linux` — honest `NotImplemented` stubs, not pretending to work) — the UI launches but won't find a real keyboard. See README.md/BUILDING.md in the repository for details.
+
+            Installers are unsigned (no code-signing certificates) — macOS/Windows will show an "unknown publisher" warning on first launch, see `installer/README.md` for how to get past it.
