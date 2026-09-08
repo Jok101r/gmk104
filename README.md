@@ -186,15 +186,6 @@ ctest --test-dir build --output-on-failure
 The full registry of confirmed/unconfirmed protocol commands, with the
 methodology and confidence level for each item — in `PROTOCOL.md`.
 
-## Releases
-
-Installers for macOS (`.dmg`), Windows (`.exe`, Inno Setup), and Linux
-(`.AppImage`) are built automatically in GitLab CI on a git tag of the
-form `v1.0.0` — see [`.gitlab-ci.yml`](.gitlab-ci.yml). None of the
-three installers is signed or notarized (no developer certificate) —
-on first launch Gatekeeper/SmartScreen will show a warning; how to get
-past it — in [`installer/README.md`](installer/README.md).
-
 ## Documentation
 
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — module layout, layers,
