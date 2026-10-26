@@ -21,11 +21,49 @@ import QtQuick.Layouts
 Item {
     id: root
 
+    // Compact numeric field for one RGB channel. Replaces SpinBox: in the
+    // native macOS style a narrow SpinBox is all +/- indicators and the
+    // digits are invisible, so typing a value was impossible (user report).
+    component ChannelField: TextField {
+        property int value: 0
+        signal valueEdited(int v)
+        Layout.fillWidth: true
+        horizontalAlignment: TextInput.AlignHCenter
+        validator: IntValidator { bottom: 0; top: 255 }
+        text: value
+        selectByMouse: true
+        function commit(v) {
+            v = Math.max(0, Math.min(255, v))
+            // Re-bind (not assign) so later external color changes still
+            // show up in the field.
+            text = Qt.binding(() => value)
+            if (v !== value) valueEdited(v)
+        }
+        onEditingFinished: commit(text === "" ? value : parseInt(text))
+        Keys.onUpPressed: commit(value + 1)
+        Keys.onDownPressed: commit(value - 1)
+    }
+
     property int hue: 0
     property int saturation: 0
     property int wheelSize: 180
     property bool showNumericInputs: true
     readonly property bool dragging: mouseArea.pressed
+
+    // Local copy of hue/saturation driving the indicator and the RGB
+    // fields, so wheel and fields update each other immediately instead
+    // of waiting for the ViewModel to echo the value back. Follows the
+    // inputs when they change from outside (not mid-drag).
+    property int shownHue: hue
+    property int shownSat: saturation
+    onHueChanged: if (!dragging) shownHue = hue
+    onSaturationChanged: if (!dragging) shownSat = saturation
+
+    function choose(h, s) {
+        shownHue = h
+        shownSat = s
+        root.picked(h, s)
+    }
 
     signal picked(int hue, int saturation)
 
@@ -78,7 +116,7 @@ Item {
 
     // Current color as RGB (Value is fixed at maximum — see the comment
     // above about this device field having no separate Value channel).
-    readonly property var currentRgb: hsvToRgb(root.hue / 255, root.saturation / 255, 1.0)
+    readonly property var currentRgb: hsvToRgb(root.shownHue / 255, root.shownSat / 255, 1.0)
 
     // Quick one-click selection of basic colors — per user request, instead
     // of having to hit the right spot on the wheel every time. The same
@@ -124,7 +162,7 @@ Item {
                         hoverEnabled: true
                         onClicked: {
                             const hs = root.rgbToHueSat(modelData.r, modelData.g, modelData.b)
-                            root.picked(hs[0], hs[1])
+                            root.choose(hs[0], hs[1])
                         }
                     }
                 }
@@ -170,8 +208,8 @@ Item {
                 color: "transparent"
                 border.width: 2
                 border.color: "#ffffff"
-                readonly property real angle: (root.hue / 255) * 2 * Math.PI
-                readonly property real r: (root.saturation / 255) * (Math.min(wheelArea.width, wheelArea.height) / 2 - 1)
+                readonly property real angle: (root.shownHue / 255) * 2 * Math.PI
+                readonly property real r: (root.shownSat / 255) * (Math.min(wheelArea.width, wheelArea.height) / 2 - 1)
                 x: wheelArea.width / 2 + r * Math.cos(angle) - width / 2
                 y: wheelArea.height / 2 + r * Math.sin(angle) - height / 2
 
@@ -196,36 +234,27 @@ Item {
             spacing: 6
 
             Text { text: "R"; color: "#ff6b6b"; font.pixelSize: 12 }
-            SpinBox {
-                Layout.fillWidth: true
-                from: 0; to: 255
-                editable: true
+            ChannelField {
                 value: root.currentRgb[0]
-                onValueModified: {
+                onValueEdited: (value) => {
                     const hs = root.rgbToHueSat(value, root.currentRgb[1], root.currentRgb[2])
-                    root.picked(hs[0], hs[1])
+                    root.choose(hs[0], hs[1])
                 }
             }
             Text { text: "G"; color: "#6bff8f"; font.pixelSize: 12 }
-            SpinBox {
-                Layout.fillWidth: true
-                from: 0; to: 255
-                editable: true
+            ChannelField {
                 value: root.currentRgb[1]
-                onValueModified: {
+                onValueEdited: (value) => {
                     const hs = root.rgbToHueSat(root.currentRgb[0], value, root.currentRgb[2])
-                    root.picked(hs[0], hs[1])
+                    root.choose(hs[0], hs[1])
                 }
             }
             Text { text: "B"; color: "#6b9dff"; font.pixelSize: 12 }
-            SpinBox {
-                Layout.fillWidth: true
-                from: 0; to: 255
-                editable: true
+            ChannelField {
                 value: root.currentRgb[2]
-                onValueModified: {
+                onValueEdited: (value) => {
                     const hs = root.rgbToHueSat(root.currentRgb[0], root.currentRgb[1], value)
-                    root.picked(hs[0], hs[1])
+                    root.choose(hs[0], hs[1])
                 }
             }
         }
@@ -240,6 +269,6 @@ Item {
         if (angle < 0) angle += 2 * Math.PI
         const h = Math.max(0, Math.min(255, Math.round((angle / (2 * Math.PI)) * 255)))
         const s = Math.max(0, Math.min(255, Math.round(Math.min(1, dist / maxR) * 255)))
-        root.picked(h, s)
+        root.choose(h, s)
     }
 }

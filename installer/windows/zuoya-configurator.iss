@@ -3,7 +3,7 @@
 ; `iscc`, but it can also be built locally:
 ;
 ;   iscc installer\windows\zuoya-configurator.iss ^
-;        /DAppVersion=1.0.0 ^
+;        /DAppVersion=1.0.1 ^
 ;        /DSourceDir=build\app\Release
 ;
 ; SourceDir must contain zuoya-configurator.exe + everything

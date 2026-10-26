@@ -224,31 +224,6 @@ Item {
                             }
                         }
 
-                        RowLayout {
-                            Text {
-                                text: qsTr("Computer time:")
-                                color: theme.textSecondary
-                                font.pixelSize: theme.fontSizeSmall
-                            }
-                            Text {
-                                id: computerTimeText
-                                text: Qt.formatDateTime(new Date(), "hh:mm:ss, dd.MM.yyyy")
-                                color: theme.textPrimary
-                                font.pixelSize: theme.fontSizeSmall
-                                font.bold: true
-                                Layout.fillWidth: true
-
-                                Timer {
-                                    interval: 1000
-                                    running: true
-                                    repeat: true
-                                    triggeredOnStart: true
-                                    onTriggered: computerTimeText.text =
-                                        Qt.formatDateTime(new Date(), "hh:mm:ss, dd.MM.yyyy")
-                                }
-                            }
-                        }
-
                         Button {
                             Layout.fillWidth: true
                             text: qsTr("Sync Device Time")

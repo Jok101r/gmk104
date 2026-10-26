@@ -16,6 +16,29 @@ import QtQuick.Layouts
 Item {
     id: root
 
+    // Compact numeric field for one RGB channel. Replaces SpinBox: in the
+    // native macOS style a narrow SpinBox is all +/- indicators and the
+    // digits are invisible, so typing a value was impossible (user report).
+    component ChannelField: TextField {
+        property int value: 0
+        signal valueEdited(int v)
+        Layout.fillWidth: true
+        horizontalAlignment: TextInput.AlignHCenter
+        validator: IntValidator { bottom: 0; top: 255 }
+        text: value
+        selectByMouse: true
+        function commit(v) {
+            v = Math.max(0, Math.min(255, v))
+            // Re-bind (not assign) so later external color changes still
+            // show up in the field.
+            text = Qt.binding(() => value)
+            if (v !== value) valueEdited(v)
+        }
+        onEditingFinished: commit(text === "" ? value : parseInt(text))
+        Keys.onUpPressed: commit(value + 1)
+        Keys.onDownPressed: commit(value - 1)
+    }
+
     property int red: 255
     property int green: 255
     property int blue: 255
@@ -57,6 +80,11 @@ Item {
     property real sat01: 1
     property real val01: 1
     property bool dragging: false
+    // RGB currently shown in the numeric fields — kept locally (not read
+    // back from red/green/blue) so the fields follow the SV square / hue
+    // strip immediately and vice versa, even when the ViewModel does not
+    // echo the value back (e.g. settings not yet read from the device).
+    property var shownRgb: [255, 255, 255]
 
     function rgbToHsv(r, g, b) {
         r /= 255; g /= 255; b /= 255
@@ -100,6 +128,7 @@ Item {
     function syncFromInputs() {
         const hsv = rgbToHsv(root.red, root.green, root.blue)
         hue01 = hsv[0]; sat01 = hsv[1]; val01 = hsv[2]
+        shownRgb = [root.red, root.green, root.blue]
     }
 
     Component.onCompleted: syncFromInputs()
@@ -109,7 +138,21 @@ Item {
 
     function applyColor() {
         const rgb = hsvToRgb(hue01, sat01, val01)
+        shownRgb = rgb
         root.picked(rgb[0], rgb[1], rgb[2])
+    }
+
+    // Exact RGB from the numeric fields or a quick-color swatch: move the
+    // square/strip indicators to match, then emit.
+    function setRgb(r, g, b) {
+        const hsv = rgbToHsv(r, g, b)
+        // Black/grey have no defined hue/saturation — keep the current
+        // ones so the indicators don't snap to red.
+        if (hsv[2] > 0 && hsv[1] > 0) hue01 = hsv[0]
+        if (hsv[2] > 0) sat01 = hsv[1]
+        val01 = hsv[2]
+        shownRgb = [r, g, b]
+        root.picked(r, g, b)
     }
 
     ColumnLayout {
@@ -136,7 +179,7 @@ Item {
                         id: swatchArea
                         anchors.fill: parent
                         hoverEnabled: true
-                        onClicked: root.picked(modelData.r, modelData.g, modelData.b)
+                        onClicked: root.setRgb(modelData.r, modelData.g, modelData.b)
                     }
                 }
             }
@@ -221,28 +264,19 @@ Item {
             spacing: 6
 
             Text { text: "R"; color: "#ff6b6b"; font.pixelSize: 12 }
-            SpinBox {
-                Layout.fillWidth: true
-                from: 0; to: 255
-                editable: true
-                value: root.red
-                onValueModified: root.picked(value, root.green, root.blue)
+            ChannelField {
+                value: root.shownRgb[0]
+                onValueEdited: (value) => root.setRgb(value, root.shownRgb[1], root.shownRgb[2])
             }
             Text { text: "G"; color: "#6bff8f"; font.pixelSize: 12 }
-            SpinBox {
-                Layout.fillWidth: true
-                from: 0; to: 255
-                editable: true
-                value: root.green
-                onValueModified: root.picked(root.red, value, root.blue)
+            ChannelField {
+                value: root.shownRgb[1]
+                onValueEdited: (value) => root.setRgb(root.shownRgb[0], value, root.shownRgb[2])
             }
             Text { text: "B"; color: "#6b9dff"; font.pixelSize: 12 }
-            SpinBox {
-                Layout.fillWidth: true
-                from: 0; to: 255
-                editable: true
-                value: root.blue
-                onValueModified: root.picked(root.red, root.green, value)
+            ChannelField {
+                value: root.shownRgb[2]
+                onValueEdited: (value) => root.setRgb(root.shownRgb[0], root.shownRgb[1], value)
             }
         }
     }
