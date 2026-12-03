@@ -2,19 +2,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// ---------------------------------------------------------------------------
-// SVColorPicker — a classic Saturation×Value square + Hue strip, instead
-// of three Red/Green/Blue sliders (per user request, Phase 13). Used on
-// KeyboardPage for underglow lighting: the protocol stores raw R,G,B bytes
-// (not HSV) — HSV is used only as an INTERACTION model (the familiar
-// "like on any website" picker), conversion to RGB happens right here,
-// and the output is always concrete R,G,B bytes.
-//
-// `red`/`green`/`blue` — input (0-255, usually bound to the ViewModel).
-// picked(r, g, b) — emitted on click/drag.
-// ---------------------------------------------------------------------------
 Item {
     id: root
+    objectName: "underglowColorPicker"
 
     // Compact numeric field for one RGB channel. Replaces SpinBox: in the
     // native macOS style a narrow SpinBox is all +/- indicators and the
@@ -39,16 +29,10 @@ Item {
         Keys.onDownPressed: commit(value - 1)
     }
 
+    required property var theme
     property int red: 255
     property int green: 255
     property int blue: 255
-    property int pickerWidth: 200
-    property int pickerHeight: 140
-    property int hueStripHeight: 18
-    // Numeric RGB input alongside the visual picker — per user request, so
-    // one can both click/drag and type in exact numbers (0-255 per
-    // channel).
-    property bool showNumericInputs: true
 
     signal picked(int r, int g, int b)
 
@@ -66,25 +50,16 @@ Item {
         { name: qsTr("White"), r: 255, g: 255, b: 255 },
     ]
 
-    implicitWidth: pickerWidth
-    // +8+48 — the quick-color row (basicColors, a Flow of 22px squares,
-    // typically wraps to 2 rows at a typical pickerWidth).
-    implicitHeight: pickerHeight + 8 + hueStripHeight + 8 + 48 + (showNumericInputs ? 8 + 28 : 0)
+    implicitWidth: 450
+    implicitHeight: panel.implicitHeight + 2 * theme.spacingMedium
 
-    // The picker's internal HSV state — the source of truth DURING
-    // interaction (dragging). Synced from red/green/blue only when they
-    // change from OUTSIDE (not due to our own picked()) — otherwise the
-    // indicator would jump back after every click due to HSV<->RGB
-    // rounding error and the round-trip delay to the device.
     property real hue01: 0
     property real sat01: 1
     property real val01: 1
-    property bool dragging: false
-    // RGB currently shown in the numeric fields — kept locally (not read
-    // back from red/green/blue) so the fields follow the SV square / hue
-    // strip immediately and vice versa, even when the ViewModel does not
-    // echo the value back (e.g. settings not yet read from the device).
+    readonly property bool dragging: svArea.pressed || hueSlider.pressed
     property var shownRgb: [255, 255, 255]
+    readonly property string hexValue: hexOfRgb(shownRgb)
+    readonly property bool wide: width >= 480
 
     function rgbToHsv(r, g, b) {
         r /= 255; g /= 255; b /= 255
@@ -119,15 +94,15 @@ Item {
         return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)]
     }
 
-    function hexOfHue(h) {
-        const rgb = hsvToRgb(h, 1.0, 1.0)
-        function toHex(x) { const s = x.toString(16); return s.length === 1 ? "0" + s : s }
-        return "#" + toHex(rgb[0]) + toHex(rgb[1]) + toHex(rgb[2])
+    function hexOfRgb(rgb) {
+        return "#" + rgb.map(value => value.toString(16).padStart(2, "0")).join("").toUpperCase()
     }
 
     function syncFromInputs() {
         const hsv = rgbToHsv(root.red, root.green, root.blue)
-        hue01 = hsv[0]; sat01 = hsv[1]; val01 = hsv[2]
+        if (hsv[1] > 0) hue01 = hsv[0]
+        if (hsv[2] > 0) sat01 = hsv[1]
+        val01 = hsv[2]
         shownRgb = [root.red, root.green, root.blue]
     }
 
@@ -155,140 +130,246 @@ Item {
         root.picked(r, g, b)
     }
 
-    ColumnLayout {
+    function commitHex(value) {
+        const digits = value.trim().replace(/^#/, "")
+        if (/^[0-9A-Fa-f]{6}$/.test(digits)) {
+            const color = parseInt(digits, 16)
+            const r = (color >> 16) & 255
+            const g = (color >> 8) & 255
+            const b = color & 255
+            if (r !== shownRgb[0] || g !== shownRgb[1] || b !== shownRgb[2])
+                setRgb(r, g, b)
+        }
+    }
+
+    Rectangle {
         anchors.fill: parent
-        spacing: 8
+        color: root.theme.surfaceAlt
+        radius: root.theme.radiusMedium
+        border.color: root.theme.border
+    }
 
-        Flow {
-            Layout.preferredWidth: root.pickerWidth
-            spacing: 4
+    GridLayout {
+        id: panel
+        anchors.fill: parent
+        anchors.margins: root.theme.spacingMedium
+        columns: root.wide ? 2 : 1
+        columnSpacing: root.theme.spacingLarge
+        rowSpacing: root.theme.spacingMedium
 
-            Repeater {
-                model: root.basicColors
-                delegate: Rectangle {
-                    required property var modelData
-                    width: 22; height: 22; radius: 4
-                    color: Qt.rgba(modelData.r / 255, modelData.g / 255, modelData.b / 255, 1)
-                    border.width: 1
-                    border.color: "#40000000"
-
-                    ToolTip.visible: swatchArea.containsMouse
-                    ToolTip.text: modelData.name
-
-                    MouseArea {
-                        id: swatchArea
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.setRgb(modelData.r, modelData.g, modelData.b)
-                    }
-                }
-            }
-        }
-
-        Rectangle {
-            id: svRect
-            Layout.preferredWidth: root.pickerWidth
-            Layout.preferredHeight: root.pickerHeight
-            color: root.hexOfHue(root.hue01)
-
-            Rectangle { // white -> transparent (saturation, left to right)
-                anchors.fill: parent
-                gradient: Gradient {
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "#ffffffff" }
-                    GradientStop { position: 1.0; color: "#00ffffff" }
-                }
-            }
-            Rectangle { // transparent -> black (value, top to bottom)
-                anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#00000000" }
-                    GradientStop { position: 1.0; color: "#ff000000" }
-                }
-            }
-
-            Rectangle {
-                width: 12; height: 12; radius: 6
-                border.width: 2
-                border.color: "#ffffff"
-                color: "transparent"
-                x: root.sat01 * svRect.width - width / 2
-                y: (1 - root.val01) * svRect.height - height / 2
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                onPressed: (mouse) => { root.dragging = true; root.pickSv(mouse.x, mouse.y) }
-                onPositionChanged: (mouse) => { if (pressed) root.pickSv(mouse.x, mouse.y) }
-                onReleased: root.dragging = false
-            }
-        }
-
-        Rectangle {
-            id: hueRect
-            Layout.preferredWidth: root.pickerWidth
-            Layout.preferredHeight: root.hueStripHeight
-            radius: 3
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: "#ff0000" }
-                GradientStop { position: 0.166; color: "#ffff00" }
-                GradientStop { position: 0.333; color: "#00ff00" }
-                GradientStop { position: 0.5; color: "#00ffff" }
-                GradientStop { position: 0.666; color: "#0000ff" }
-                GradientStop { position: 0.833; color: "#ff00ff" }
-                GradientStop { position: 1.0; color: "#ff0000" }
-            }
-
-            Rectangle {
-                width: 6; height: hueRect.height + 4
-                y: -2
-                radius: 2
-                color: "#ffffff"
-                border.color: "#000000"
-                border.width: 1
-                x: root.hue01 * hueRect.width - width / 2
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                onPressed: (mouse) => { root.dragging = true; root.pickHue(mouse.x) }
-                onPositionChanged: (mouse) => { if (pressed) root.pickHue(mouse.x) }
-                onReleased: root.dragging = false
-            }
+        Label {
+            Layout.columnSpan: panel.columns
+            text: qsTranslate("KeyboardPage", "Color")
+            color: root.theme.textPrimary
+            font.bold: true
         }
 
         RowLayout {
-            visible: root.showNumericInputs
-            Layout.preferredWidth: root.pickerWidth
-            spacing: 6
+            Layout.fillWidth: true
+            Layout.preferredWidth: 280
+            Layout.preferredHeight: 178
+            spacing: root.theme.spacingMedium
 
-            Text { text: "R"; color: "#ff6b6b"; font.pixelSize: 12 }
-            ChannelField {
-                value: root.shownRgb[0]
-                onValueEdited: (value) => root.setRgb(value, root.shownRgb[1], root.shownRgb[2])
+            Rectangle {
+                id: svRect
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                focus: false
+                activeFocusOnTab: true
+                Accessible.name: qsTr("Saturation and value")
+                Accessible.role: Accessible.Slider
+                color: Qt.hsva(root.hue01, 1, 1, 1)
+
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: "white" }
+                        GradientStop { position: 1; color: "#00FFFFFF" }
+                    }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: "#00000000" }
+                        GradientStop { position: 1; color: "black" }
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: "transparent"
+                    border.color: root.theme.accent
+                    border.width: svRect.activeFocus ? 2 : 0
+                }
+
+                Rectangle {
+                    width: 18; height: 18; radius: 9
+                    color: root.hexValue
+                    border.width: 2
+                    border.color: "white"
+                    x: root.sat01 * (svRect.width - width)
+                    y: (1 - root.val01) * (svRect.height - height)
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        radius: width / 2
+                        border.color: "#90000000"
+                        color: "transparent"
+                    }
+                }
+
+                Keys.onLeftPressed: root.changeSv(-0.02, 0)
+                Keys.onRightPressed: root.changeSv(0.02, 0)
+                Keys.onUpPressed: root.changeSv(0, 0.02)
+                Keys.onDownPressed: root.changeSv(0, -0.02)
+
+                MouseArea {
+                    id: svArea
+                    anchors.fill: parent
+                    onPressed: (mouse) => {
+                        svRect.forceActiveFocus()
+                        root.pickSv(mouse.x, mouse.y)
+                    }
+                    onPositionChanged: (mouse) => { if (pressed) root.pickSv(mouse.x, mouse.y) }
+                }
             }
-            Text { text: "G"; color: "#6bff8f"; font.pixelSize: 12 }
-            ChannelField {
-                value: root.shownRgb[1]
-                onValueEdited: (value) => root.setRgb(root.shownRgb[0], value, root.shownRgb[2])
+
+            Slider {
+                id: hueSlider
+                Layout.preferredWidth: 26
+                Layout.fillHeight: true
+                orientation: Qt.Vertical
+                from: 0
+                to: 1
+                stepSize: 0.01
+                value: root.hue01
+                Accessible.name: qsTr("Hue")
+                onMoved: {
+                    root.hue01 = value
+                    root.applyColor()
+                }
+
+                background: Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: "#FF0000" }
+                        GradientStop { position: 1/6; color: "#FF00FF" }
+                        GradientStop { position: 2/6; color: "#0000FF" }
+                        GradientStop { position: 3/6; color: "#00FFFF" }
+                        GradientStop { position: 4/6; color: "#00FF00" }
+                        GradientStop { position: 5/6; color: "#FFFF00" }
+                        GradientStop { position: 1; color: "#FF0000" }
+                    }
+                }
+                handle: Rectangle {
+                    width: hueSlider.width + 2; height: 10; radius: 5
+                    x: -1
+                    y: hueSlider.visualPosition * (hueSlider.height - height)
+                    color: "white"
+                    border.width: hueSlider.activeFocus ? 2 : 1
+                    border.color: hueSlider.activeFocus ? root.theme.accent : "#9F000000"
+                }
             }
-            Text { text: "B"; color: "#6b9dff"; font.pixelSize: 12 }
-            ChannelField {
-                value: root.shownRgb[2]
-                onValueEdited: (value) => root.setRgb(root.shownRgb[0], root.shownRgb[1], value)
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 230
+            spacing: root.theme.spacingMedium
+
+            RowLayout {
+                Rectangle {
+                    Layout.preferredWidth: 44
+                    Layout.preferredHeight: 38
+                    radius: root.theme.radiusSmall
+                    color: root.hexValue
+                    border.color: root.theme.controlBorder
+                }
+                Label {
+                    text: "HEX"
+                    color: root.theme.textSecondary
+                }
+                TextField {
+                    id: hexInput
+                    objectName: "underglowHexInput"
+                    Layout.fillWidth: true
+                    font.family: "monospace"
+                    selectByMouse: true
+                    Accessible.name: "HEX"
+                    maximumLength: 7
+                    validator: RegularExpressionValidator { regularExpression: /#?[0-9A-Fa-f]{0,6}/ }
+                    text: root.hexValue
+                    onEditingFinished: {
+                        root.commitHex(text)
+                        text = Qt.binding(() => root.hexValue)
+                    }
+                }
+            }
+
+            Flow {
+                Layout.fillWidth: true
+                spacing: root.theme.spacingSmall
+                Repeater {
+                    model: root.basicColors
+                    delegate: Button {
+                        id: swatch
+                        required property var modelData
+                        implicitWidth: 28
+                        implicitHeight: 28
+                        Accessible.name: modelData.name
+                        ToolTip.visible: hovered || activeFocus
+                        ToolTip.text: modelData.name
+                        onClicked: root.setRgb(modelData.r, modelData.g, modelData.b)
+                        background: Rectangle {
+                            radius: width / 2
+                            color: Qt.rgba(swatch.modelData.r / 255, swatch.modelData.g / 255,
+                                           swatch.modelData.b / 255, 1)
+                            border.width: swatch.activeFocus ? 2 : 1
+                            border.color: swatch.activeFocus ? root.theme.accent : root.theme.controlBorder
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                spacing: root.theme.spacingSmall
+                Label { text: "R" }
+                ChannelField {
+                    Accessible.name: "R"
+                    value: root.shownRgb[0]
+                    onValueEdited: (value) => root.setRgb(value, root.shownRgb[1], root.shownRgb[2])
+                }
+                Label { text: "G" }
+                ChannelField {
+                    Accessible.name: "G"
+                    value: root.shownRgb[1]
+                    onValueEdited: (value) => root.setRgb(root.shownRgb[0], value, root.shownRgb[2])
+                }
+                Label { text: "B" }
+                ChannelField {
+                    Accessible.name: "B"
+                    value: root.shownRgb[2]
+                    onValueEdited: (value) => root.setRgb(root.shownRgb[0], root.shownRgb[1], value)
+                }
             }
         }
     }
 
+    function clamp(value) {
+        return Math.max(0, Math.min(1, value))
+    }
+
     function pickSv(px, py) {
-        root.sat01 = Math.max(0, Math.min(1, px / svRect.width))
-        root.val01 = 1 - Math.max(0, Math.min(1, py / svRect.height))
+        sat01 = clamp(px / svRect.width)
+        val01 = 1 - clamp(py / svRect.height)
         applyColor()
     }
 
-    function pickHue(px) {
-        root.hue01 = Math.max(0, Math.min(1, px / hueRect.width))
+    function changeSv(ds, dv) {
+        sat01 = clamp(sat01 + ds)
+        val01 = clamp(val01 + dv)
         applyColor()
     }
 }

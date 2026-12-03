@@ -2,82 +2,88 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// ---------------------------------------------------------------------------
-// StatusBar — top panel: device name + connection status
-// (spec, section 13/29).
-// ---------------------------------------------------------------------------
 Rectangle {
     id: root
 
     required property var theme
     required property var deviceViewModel
+    readonly property bool connected: deviceViewModel.isReady
+    readonly property bool connecting: deviceViewModel.isBusy
 
-    color: theme.surface
-    border.color: theme.border
-    border.width: 0
-    height: 52
+    color: theme.background
+    implicitHeight: 66
 
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 1
-        color: theme.border
+        color: root.theme.border
     }
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: theme.spacingLarge
-        anchors.rightMargin: theme.spacingLarge
-        spacing: theme.spacingMedium
+        anchors.leftMargin: root.theme.spacingLarge
+        anchors.rightMargin: root.theme.spacingLarge
+        spacing: root.theme.spacingMedium
 
         Rectangle {
-            width: 10
-            height: 10
-            radius: 5
-            color: {
-                if (root.deviceViewModel.isReady) return theme.success
-                if (root.deviceViewModel.isBusy) return theme.warning
-                return theme.textDisabled
+            Layout.preferredWidth: 36
+            Layout.preferredHeight: 36
+            radius: 10
+            color: root.theme.surfaceAlt
+
+            NavigationIcon {
+                anchors.centerIn: parent
+                kind: "device"
+                ink: root.theme.accent
             }
 
-            SequentialAnimation on opacity {
-                running: root.deviceViewModel.isBusy
-                loops: Animation.Infinite
-                NumberAnimation { from: 1.0; to: 0.35; duration: 600 }
-                NumberAnimation { from: 0.35; to: 1.0; duration: 600 }
+            Rectangle {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.rightMargin: 3
+                anchors.bottomMargin: 3
+                width: 8
+                height: width
+                radius: width / 2
+                border.color: root.theme.surfaceAlt
+                color: root.connected ? root.theme.success
+                       : root.connecting ? root.theme.warning : root.theme.textDisabled
             }
         }
 
         ColumnLayout {
-            spacing: 0
+            Layout.fillWidth: true
+            spacing: 2
 
-            Text {
-                text: root.deviceViewModel.isReady
-                    ? root.deviceViewModel.deviceName
-                    : qsTr("Zuoya Keyboard Configurator")
-                color: theme.textPrimary
-                font.pixelSize: theme.fontSizeBase
-                font.bold: true
+            Label {
+                Layout.fillWidth: true
+                text: root.connected ? root.deviceViewModel.deviceName : appDisplayName
+                color: root.theme.textPrimary
+                font.pixelSize: root.theme.fontSizeMedium
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
             }
-            Text {
+            Label {
+                Layout.fillWidth: true
                 text: root.deviceViewModel.statusMessage
-                color: theme.textSecondary
-                font.pixelSize: theme.fontSizeSmall
+                visible: text.length > 0
+                color: root.theme.textSecondary
+                font.pixelSize: root.theme.fontSizeSmall
+                elide: Text.ElideRight
             }
         }
 
-        Item { Layout.fillWidth: true }
-
-        Button {
-            text: root.deviceViewModel.isReady ? qsTr("Disconnect") : qsTr("Connect")
-            enabled: !root.deviceViewModel.isBusy
+        ConfiguratorButton {
+            text: root.connected ? qsTr("Disconnect") : qsTr("Connect")
+            highlighted: !root.connected && !root.connecting
+            enabled: !root.connecting
             onClicked: {
-                if (root.deviceViewModel.isReady) {
+                if (root.connected)
                     root.deviceViewModel.disconnectFromDevice()
-                } else {
+                else
                     root.deviceViewModel.connectToDevice()
-                }
             }
         }
     }

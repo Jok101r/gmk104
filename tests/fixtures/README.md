@@ -14,9 +14,9 @@ interface, using command `0x12` (`id_dynamic_keymap_get_buffer`, see
   to 28 bytes per request (only the data payload, without the
   `[cmd, offset_hi, offset_lo, size]` header of each individual HID
   report — this is already the assembled logical buffer).
-- Interpretation: 4 layers x 252 bytes (126 16-bit big-endian QMK
-  keycodes per layer), matches the independently confirmed
-  `id_dynamic_keymap_get_layer_count` = 4.
+- The keymap is the first 960 bytes: four layers of 240 bytes each
+  (120 big-endian 16-bit keycodes). The remaining 48 bytes are past
+  the end of the keymap. `id_dynamic_keymap_get_layer_count` returns 4.
 - Decoding of most values (standard letters/digits/modifiers/media
   keys/numpad) is given in `PROTOCOL.md`, section "Key layout". A few
   values (`0x77xx`, `0x78xx`, `0x7Fxx`, `0x5221`) remain undecoded —

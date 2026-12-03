@@ -84,6 +84,9 @@ enum class RgbMatrixValue : uint8_t {
 // report(32) - header(cmd + offset_hi + offset_lo + size = 4 bytes).
 inline constexpr size_t kMaxBufferChunk = kReportSize - 4;
 
+// GMK104 wired VIA matrix: 8 rows × 15 columns, two bytes per keycode.
+inline constexpr uint16_t kGmk104KeymapLayerBytes = 8 * 15 * 2;
+
 // Maximum value bytes for CustomSetValue: report(32) - header
 // (cmd + channel + value_id = 3 bytes).
 inline constexpr size_t kMaxCustomValueSize = kReportSize - 3;

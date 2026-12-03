@@ -7,6 +7,8 @@
 #include <QString>
 #include <QVector>
 
+#include "core/Protocol/KeyboardProtocol.h"
+
 namespace zuoya::ui {
 
 // ---------------------------------------------------------------------------
@@ -21,7 +23,7 @@ namespace zuoya::ui {
 // to the device) and as a human-readable breakdown by slot/action
 // (for visual verification on export). `keymap` additionally contains
 // `bindings` — a human-readable "key -> code" list per layer
-// (the 4×252 bytes themselves are also stored as base64; `bindings` is only
+// (the 4×240 bytes themselves are also stored as base64; `bindings` is only
 // for human reading, not used on import).
 // `screen` (image/GIF) is NOT stored in the profile — frame files can
 // be large, and image uploading already has its own, separate
@@ -63,7 +65,7 @@ struct ProfileKeyboardSettings {
 struct Profile {
     QString name;
     static constexpr int kLayerCount = 4;      // confirmed, PROTOCOL.md
-    static constexpr int kLayerStrideBytes = 252; // confirmed, PROTOCOL.md
+    static constexpr int kLayerStrideBytes = core::protocol::kGmk104KeymapLayerBytes;
 
     std::array<QByteArray, kLayerCount> keymapLayers; // each exactly kLayerStrideBytes bytes
     ProfileLighting lighting;

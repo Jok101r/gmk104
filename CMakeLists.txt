@@ -1,10 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(ZuoyaConfigurator
-    VERSION 1.0.1
+    VERSION 1.1.0
     DESCRIPTION "Configuration application for Zuoya GMK104 keyboard"
     LANGUAGES CXX
 )
+
+set(ZUOYA_APP_DISPLAY_NAME "GMK104 Zuoya Configurator")
 
 # ---------------------------------------------------------------------------
 # Global project options
@@ -67,7 +69,7 @@ if(ZUOYA_BUILD_TESTS)
 endif()
 
 message(STATUS "==============================================")
-message(STATUS "Zuoya Configurator ${PROJECT_VERSION}")
+message(STATUS "${ZUOYA_APP_DISPLAY_NAME} ${PROJECT_VERSION}")
 message(STATUS "  Build type:        ${CMAKE_BUILD_TYPE}")
 message(STATUS "  Build tests:       ${ZUOYA_BUILD_TESTS}")
 message(STATUS "  Diagnostics:       ${ZUOYA_ENABLE_DIAGNOSTICS}")

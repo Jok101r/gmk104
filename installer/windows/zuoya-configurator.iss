@@ -1,9 +1,9 @@
-; Inno Setup script — installs the Zuoya Keyboard Configurator on
+; Inno Setup script — installs the GMK104 Zuoya Configurator on
 ; Windows. Built in CI (.gitlab-ci.yml, job release-build:windows) via
 ; `iscc`, but it can also be built locally:
 ;
 ;   iscc installer\windows\zuoya-configurator.iss ^
-;        /DAppVersion=1.0.1 ^
+;        /DAppVersion=1.1.0 ^
 ;        /DSourceDir=build\app\Release
 ;
 ; SourceDir must contain zuoya-configurator.exe + everything
@@ -20,11 +20,11 @@
 
 [Setup]
 AppId={{B6E2B5D2-6E9B-4C7F-9C2A-6E6D6F7A9B10}
-AppName=Zuoya Keyboard Configurator
+AppName=GMK104 Zuoya Configurator
 AppVersion={#AppVersion}
-AppPublisher=Zuoya Keyboard Configurator project
+AppPublisher=GMK104 Zuoya Configurator project
 DefaultDirName={autopf}\ZuoyaConfigurator
-DefaultGroupName=Zuoya Keyboard Configurator
+DefaultGroupName=GMK104 Zuoya Configurator
 UninstallDisplayIcon={app}\zuoya-configurator.exe
 OutputDir=Output
 OutputBaseFilename=zuoya-configurator-{#AppVersion}-windows-x64
@@ -41,11 +41,11 @@ ArchitecturesInstallIn64BitMode=x64
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Zuoya Keyboard Configurator"; Filename: "{app}\zuoya-configurator.exe"
-Name: "{autodesktop}\Zuoya Keyboard Configurator"; Filename: "{app}\zuoya-configurator.exe"; Tasks: desktopicon
+Name: "{group}\GMK104 Zuoya Configurator"; Filename: "{app}\zuoya-configurator.exe"
+Name: "{autodesktop}\GMK104 Zuoya Configurator"; Filename: "{app}\zuoya-configurator.exe"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"
 
 [Run]
-Filename: "{app}\zuoya-configurator.exe"; Description: "Launch Zuoya Keyboard Configurator"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\zuoya-configurator.exe"; Description: "Launch GMK104 Zuoya Configurator"; Flags: nowait postinstall skipifsilent

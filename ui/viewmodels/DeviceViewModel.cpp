@@ -78,6 +78,8 @@ void DeviceViewModel::setState(core::DeviceState state) {
                 emit deviceInfoChanged();
             }
             capabilities_ = manager_->capabilities();
+            layerCount_ = static_cast<int>(capabilities_.layerCount);
+            emit protocolInfoChanged();
             emit capabilitiesChanged();
             refreshProtocolInfo();
             setStatusMessage(tr("Keyboard settings are up to date"));
@@ -109,17 +111,6 @@ void DeviceViewModel::refreshProtocolInfo() {
             [this, result]() {
                 if (result.hasValue()) {
                     protocolVersionHex_ = hex16(result.value());
-                    emit protocolInfoChanged();
-                }
-            },
-            Qt::QueuedConnection);
-    });
-    manager_->getLayerCount([this](core::Result<uint8_t> result) {
-        QMetaObject::invokeMethod(
-            this,
-            [this, result]() {
-                if (result.hasValue()) {
-                    layerCount_ = result.value();
                     emit protocolInfoChanged();
                 }
             },

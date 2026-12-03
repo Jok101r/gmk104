@@ -477,6 +477,62 @@
         <source>Connect the keyboard to view and change these settings.</source>
         <translation>请连接键盘以查看和更改这些设置。</translation>
     </message>
+    <message>
+        <source>Browse effects</source>
+        <translation>浏览灯效</translation>
+    </message>
+    <message>
+        <source>Wave</source>
+        <translation>波浪</translation>
+    </message>
+    <message>
+        <source>Color Cloud</source>
+        <translation>色彩云</translation>
+    </message>
+    <message>
+        <source>Vortex</source>
+        <translation>旋涡</translation>
+    </message>
+    <message>
+        <source>Laser</source>
+        <translation>激光</translation>
+    </message>
+    <message>
+        <source>Starlight</source>
+        <translation>星光</translation>
+    </message>
+    <message>
+        <source>Flowers Open</source>
+        <translation>花开</translation>
+    </message>
+    <message>
+        <source>Rainbow Wave</source>
+        <translation>彩虹波浪</translation>
+    </message>
+    <message>
+        <source>Wave Bar</source>
+        <translation>移动光条</translation>
+    </message>
+    <message>
+        <source>Meteor</source>
+        <translation>流星</translation>
+    </message>
+    <message>
+        <source>Scanner</source>
+        <translation>扫描</translation>
+    </message>
+    <message>
+        <source>Trigger Color</source>
+        <translation>按键触发颜色</translation>
+    </message>
+    <message>
+        <source>Center Spread</source>
+        <translation>从中心扩散</translation>
+    </message>
+    <message>
+        <source>Effect names follow the GMK104 wired VIA definition.</source>
+        <translation>灯效名称来自 GMK104 有线版的 VIA 定义。</translation>
+    </message>
 </context>
 <context>
     <name>zuoya::ui::KeyboardSettingsViewModel</name>
@@ -573,6 +629,10 @@
         <location filename="../../ui/viewmodels/KeymapViewModel.cpp" line="221"/>
         <source>Applied (device RAM only — not saved to onboard memory yet)</source>
         <translation type="unfinished">已应用（仅设备内存，尚未保存到板载存储）</translation>
+    </message>
+    <message>
+        <source>Matrix slot %1</source>
+        <translation>矩阵位置 %1</translation>
     </message>
 </context>
 <context>
@@ -735,6 +795,10 @@
         <source>Writing macros to the device is not implemented yet — the exact byte format expected by this firmware&apos;s macro interpreter has not been confirmed (see PROTOCOL.md). Macros created here are stored locally only.</source>
         <translation type="vanished">尚未实现向设备写入宏 — 此固件宏解释器所需的确切字节格式尚未确认（参见 PROTOCOL.md）。此处创建的宏仅保存在本地。</translation>
     </message>
+    <message>
+        <source>Delay (ms)</source>
+        <translation>延时（毫秒）</translation>
+    </message>
 </context>
 <context>
     <name>zuoya::ui::MacrosViewModel</name>
@@ -841,11 +905,6 @@
 </context>
 <context>
     <name>Main</name>
-    <message>
-        <location filename="../qml/Main.qml" line="20"/>
-        <source>Zuoya Keyboard Configurator</source>
-        <translation>Zuoya 键盘配置器</translation>
-    </message>
     <message>
         <source>Device</source>
         <translation type="vanished">设备</translation>
@@ -1030,6 +1089,10 @@
         <source>Failed to write layer %1: %2</source>
         <translation type="unfinished">写入第 %1 层失败：%2</translation>
     </message>
+    <message>
+        <source>Profile operations require a keyboard with four layers</source>
+        <translation>使用配置文件需要具有四个层的键盘。</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -1111,6 +1174,14 @@
         <source>Hue/Saturation/Brightness +/- functions are matched against QMK&apos;s own source for this keycode range, but only On/Off, Mode, and Speed +/- were independently cross-checked against a real captured keymap from this exact keyboard — see PROTOCOL.md.</source>
         <translation>色相/饱和度/亮度 +/- 功能是根据 QMK 源码对该键码范围匹配得出的,但只有 开/关、模式 和 速度 +/- 通过这台键盘真实采集的按键映射数据独立核实过——见 PROTOCOL.md。</translation>
     </message>
+    <message>
+        <source>Assigned hotkeys and macros</source>
+        <translation>已分配的快捷键和宏</translation>
+    </message>
+    <message>
+        <source>No RGB hotkeys or macros assigned on this layer.</source>
+        <translation>此层未分配 RGB 快捷键或宏。</translation>
+    </message>
 </context>
 <context>
     <name>SVColorPicker</name>
@@ -1158,6 +1229,14 @@
         <location filename="../qml/SVColorPicker.qml" line="43"/>
         <source>White</source>
         <translation>白色</translation>
+    </message>
+    <message>
+        <source>Saturation and value</source>
+        <translation>饱和度和明度</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>色相</translation>
     </message>
 </context>
 <context>
@@ -1361,7 +1440,7 @@
     </message>
     <message>
         <source>Lighting</source>
-        <translation type="vanished">RGB 灯效</translation>
+        <translation>灯光</translation>
     </message>
     <message>
         <location filename="../qml/Sidebar.qml" line="26"/>
@@ -1414,11 +1493,6 @@
 </context>
 <context>
     <name>StatusBar</name>
-    <message>
-        <location filename="../qml/StatusBar.qml" line="58"/>
-        <source>Zuoya Keyboard Configurator</source>
-        <translation>Zuoya 键盘配置器</translation>
-    </message>
     <message>
         <location filename="../qml/StatusBar.qml" line="73"/>
         <source>Disconnect</source>
@@ -1811,6 +1885,45 @@
     <message>
         <source>Device time synced</source>
         <translation type="vanished">设备时间已同步</translation>
+    </message>
+</context>
+<context>
+    <name>LightingEffectGallery</name>
+    <message>
+        <source>Lighting effects</source>
+        <translation>灯光效果</translation>
+    </message>
+    <message>
+        <source>All effects</source>
+        <translation>全部灯效</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>On key press</source>
+        <translation>按键触发</translation>
+    </message>
+    <message>
+        <source>Animate previews</source>
+        <translation>播放预览动画</translation>
+    </message>
+    <message>
+        <source>Previews are illustrative. Select an effect to apply it.</source>
+        <translation>预览仅供参考。请选择要应用的灯效。</translation>
+    </message>
+    <message>
+        <source>Previews are illustrative. Connect the keyboard to apply an effect.</source>
+        <translation>预览仅供参考。连接键盘后即可应用灯效。</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Apply effect</source>
+        <translation>应用灯效</translation>
     </message>
 </context>
 </TS>

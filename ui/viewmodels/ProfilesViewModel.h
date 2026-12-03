@@ -77,7 +77,7 @@ private:
     void setLoading(bool loading);
     void setStatusMessage(QString message);
     void addProfile(Profile profile);
-    [[nodiscard]] bool canOperateOnDevice() const;
+    [[nodiscard]] bool canUseDeviceProfile();
 
     std::shared_ptr<core::DeviceManager> manager_;
     QVector<Profile> profiles_;

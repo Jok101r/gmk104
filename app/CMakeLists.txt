@@ -50,6 +50,7 @@ target_include_directories(zuoya-configurator PRIVATE ${CMAKE_SOURCE_DIR})
 # between places.
 target_compile_definitions(zuoya-configurator PRIVATE
     ZUOYA_APP_VERSION="${PROJECT_VERSION}"
+    ZUOYA_APP_DISPLAY_NAME="${ZUOYA_APP_DISPLAY_NAME}"
 )
 
 target_link_libraries(zuoya-configurator
@@ -76,7 +77,7 @@ endif()
 if(APPLE)
     set_target_properties(zuoya-configurator PROPERTIES
         MACOSX_BUNDLE TRUE
-        MACOSX_BUNDLE_BUNDLE_NAME "Zuoya Keyboard Configurator"
+        MACOSX_BUNDLE_BUNDLE_NAME "${ZUOYA_APP_DISPLAY_NAME}"
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.zuoyaconfigurator.app"
         MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
         MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION}

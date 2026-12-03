@@ -38,7 +38,7 @@ Item {
 
         // --- Slots ------------------------------------------------------
         ColumnLayout {
-            Layout.preferredWidth: 200
+            Layout.preferredWidth: 140
             Layout.fillHeight: true
             spacing: theme.spacingSmall
 
@@ -50,6 +50,8 @@ Item {
             }
             Text {
                 text: qsTr("16 slots (confirmed by device)")
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
                 color: theme.textSecondary
                 font.pixelSize: theme.fontSizeSmall
             }
@@ -74,15 +76,18 @@ Item {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumWidth: 0
             spacing: theme.spacingMedium
 
-            RowLayout {
+            Flow {
+                Layout.fillWidth: true
+                spacing: theme.spacingSmall
+
                 TextField {
-                    Layout.preferredWidth: 200
+                    width: Math.min(200, parent.width)
                     text: root.macrosViewModel.currentSlotName
                     onEditingFinished: root.macrosViewModel.currentSlotName = text
                 }
-                Item { Layout.fillWidth: true }
 
                 // Width is fixed to the larger of the two texts (via
                 // TextMetrics — survives any translation), otherwise
@@ -99,7 +104,7 @@ Item {
                     font.pixelSize: theme.fontSizeBase
                     text: qsTr("Stop Recording")
                 }
-                Button {
+                ConfiguratorButton {
                     id: recordButton
                     text: root.macrosViewModel.recording ? qsTr("Stop Recording") : qsTr("Start Recording")
                     highlighted: root.macrosViewModel.recording
@@ -108,7 +113,7 @@ Item {
                     // progress" indicator (per user request, like a record
                     // button).
                     palette.highlight: root.macrosViewModel.recording ? theme.danger : theme.accent
-                    Layout.preferredWidth: Math.max(startRecordingMetrics.width, stopRecordingMetrics.width) +
+                    width: Math.max(startRecordingMetrics.width, stopRecordingMetrics.width) +
                         leftPadding + rightPadding + (root.macrosViewModel.recording ? recordDot.width + spacing : 0)
                     spacing: 6
 
@@ -144,12 +149,15 @@ Item {
                         ? root.macrosViewModel.stopRecording()
                         : root.macrosViewModel.startRecording()
                 }
-                Button {
+                ConfiguratorButton {
                     text: qsTr("Add Delay")
                     enabled: !root.macrosViewModel.loading
-                    onClicked: root.macrosViewModel.addDelay(100)
+                    onClicked: {
+                        root.macrosViewModel.addDelay(100)
+                        eventList.positionViewAtEnd()
+                    }
                 }
-                Button {
+                ConfiguratorButton {
                     text: qsTr("Clear")
                     enabled: !root.macrosViewModel.loading
                     onClicked: root.macrosViewModel.clearEvents()
@@ -160,6 +168,7 @@ Item {
                 TextField {
                     id: textToAdd
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     placeholderText: qsTr("Text to type (printable ASCII only)…")
                     enabled: !root.macrosViewModel.loading
                     onAccepted: {
@@ -167,7 +176,7 @@ Item {
                         text = ""
                     }
                 }
-                Button {
+                ConfiguratorButton {
                     text: qsTr("Add Text")
                     enabled: !root.macrosViewModel.loading && textToAdd.text.length > 0
                     onClicked: {
@@ -197,10 +206,12 @@ Item {
                 border.color: theme.border
 
                 ListView {
+                    id: eventList
                     anchors.fill: parent
                     anchors.margins: theme.spacingSmall
                     clip: true
                     model: root.macrosViewModel
+                    ScrollBar.vertical: ScrollBar {}
 
                     // Mouse drag-and-drop to reorder events (per user
                     // request). The "handle" (⠿) is a separate grab area,
@@ -213,8 +224,11 @@ Item {
                         id: eventDelegate
                         required property int index
                         required property string description
+                        required property string eventType
+                        required property int delayMs
+                        readonly property bool isDelay: eventType === "Delay"
                         width: ListView.view.width
-                        height: 30
+                        height: isDelay ? 40 : 30
 
                         Rectangle {
                             id: visualContent
@@ -257,10 +271,22 @@ Item {
                                     }
                                 }
                                 Text {
-                                    text: eventDelegate.index + 1 + ". " + eventDelegate.description
+                                    text: eventDelegate.index + 1 + ". " +
+                                          (eventDelegate.isDelay ? qsTr("Delay (ms)") : eventDelegate.description)
                                     color: theme.textPrimary
                                     font.pixelSize: theme.fontSizeBase
                                     Layout.fillWidth: true
+                                }
+                                SpinBox {
+                                    visible: eventDelegate.isDelay
+                                    enabled: !root.macrosViewModel.loading
+                                    Layout.preferredWidth: 136
+                                    from: 0
+                                    to: 2147483647
+                                    editable: true
+                                    value: eventDelegate.delayMs
+                                    Accessible.name: qsTr("Delay (ms)")
+                                    onValueModified: root.macrosViewModel.setEventDelay(eventDelegate.index, value)
                                 }
                                 ToolButton {
                                     text: "✕"
@@ -311,16 +337,21 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         Item { Layout.fillWidth: true }
-                        Button {
+                        ConfiguratorButton {
                             text: qsTr("Load from Device")
                             enabled: root.deviceViewModel.isReady && !root.macrosViewModel.loading
                             onClicked: root.macrosViewModel.readAllFromDevice()
                         }
-                        Button {
+                        ConfiguratorButton {
+                            id: writeButton
                             text: qsTr("Write to Device")
                             highlighted: true
                             enabled: root.deviceViewModel.isReady && !root.macrosViewModel.loading
-                            onClicked: root.macrosViewModel.writeAllToDevice()
+                            onClicked: {
+                                // Commit any delay still being typed before encoding the macro buffer.
+                                writeButton.forceActiveFocus()
+                                root.macrosViewModel.writeAllToDevice()
+                            }
                         }
                         BusyIndicator {
                             running: root.macrosViewModel.loading

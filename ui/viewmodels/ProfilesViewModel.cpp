@@ -59,7 +59,17 @@ void ProfilesViewModel::setCurrentIndex(int index) {
     emit currentIndexChanged();
 }
 
-bool ProfilesViewModel::canOperateOnDevice() const { return manager_->state() == core::DeviceState::Ready; }
+bool ProfilesViewModel::canUseDeviceProfile() {
+    if (manager_->state() != core::DeviceState::Ready) {
+        setStatusMessage(tr("Device is not Ready"));
+        return false;
+    }
+    if (manager_->capabilities().layerCount != Profile::kLayerCount) {
+        setStatusMessage(tr("Profile operations require a keyboard with four layers"));
+        return false;
+    }
+    return true;
+}
 
 void ProfilesViewModel::setLoading(bool loading) {
     if (loading_ == loading) return;
@@ -81,10 +91,7 @@ void ProfilesViewModel::addProfile(Profile profile) {
 }
 
 void ProfilesViewModel::createFromDevice(const QString& name) {
-    if (!canOperateOnDevice()) {
-        setStatusMessage(tr("Device is not Ready"));
-        return;
-    }
+    if (!canUseDeviceProfile()) return;
     setLoading(true);
     setStatusMessage(tr("Reading device state for new profile…"));
 
@@ -400,10 +407,7 @@ QVector<ApplyStep> macroSteps() {
 
 void ProfilesViewModel::applyCurrentToDevice() {
     if (currentIndex_ < 0 || currentIndex_ >= profiles_.size()) return;
-    if (!canOperateOnDevice()) {
-        setStatusMessage(tr("Device is not Ready"));
-        return;
-    }
+    if (!canUseDeviceProfile()) return;
     setLoading(true);
     setStatusMessage(tr("Applying profile to device (RAM only, not saved to onboard memory)…"));
 

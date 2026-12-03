@@ -76,7 +76,7 @@ Item {
                 Layout.fillHeight: true
                 spacing: theme.spacingMedium
 
-                Button {
+                ConfiguratorButton {
                     text: qsTr("Load Image / GIF…")
                     onClicked: fileDialog.open()
                 }
@@ -167,7 +167,7 @@ Item {
                     }
                 }
 
-                Button {
+                ConfiguratorButton {
                     Layout.fillWidth: true
                     text: root.screenViewModel.uploading
                           ? qsTr("Uploading…")
@@ -177,7 +177,7 @@ Item {
                     onClicked: root.screenViewModel.uploadToDevice(0)
                 }
 
-                Button {
+                ConfiguratorButton {
                     Layout.fillWidth: true
                     text: root.screenViewModel.uploading
                           ? qsTr("Uploading…")
@@ -224,7 +224,7 @@ Item {
                             }
                         }
 
-                        Button {
+                        ConfiguratorButton {
                             Layout.fillWidth: true
                             text: qsTr("Sync Device Time")
                             enabled: root.deviceViewModel.isReady && !root.screenViewModel.uploading

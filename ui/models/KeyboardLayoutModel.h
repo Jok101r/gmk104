@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QSet>
 #include <QString>
+#include <QVariant>
 
 namespace zuoya::ui {
 
@@ -21,6 +22,7 @@ namespace zuoya::ui {
 class KeyboardLayoutModel final : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantList keyRects READ keyRects CONSTANT)
 
 public:
     enum Roles {
@@ -44,6 +46,7 @@ public:
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
     [[nodiscard]] int selectedCount() const;
+    [[nodiscard]] QVariantList keyRects() const;
 
     // Key selection (spec, section 14: single + multi selection).
     Q_INVOKABLE void toggleSelection(int row, bool additive);

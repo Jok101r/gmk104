@@ -13,6 +13,8 @@ namespace zuoya::ui {
 
 namespace {
 
+constexpr int kLegacyLayerStrideBytes = 252;
+
 QString describeMacroAction(const core::protocol::MacroAction& action) {
     using core::protocol::MacroActionType;
     auto keyLabel = [](uint8_t code) {
@@ -164,10 +166,28 @@ Profile Profile::fromJson(const QJsonObject& obj, bool& ok) {
     const QJsonArray layers = keymap.value("layers").toArray();
     if (layers.size() != kLayerCount) return profile;
 
-    for (int i = 0; i < kLayerCount; ++i) {
-        const QByteArray decoded = QByteArray::fromBase64(layers[i].toString().toLatin1());
-        if (decoded.size() != kLayerStrideBytes) return profile;
-        profile.keymapLayers[static_cast<size_t>(i)] = decoded;
+    const auto firstLayer = QByteArray::fromBase64Encoding(layers[0].toString().toLatin1(),
+                                                         QByteArray::AbortOnBase64DecodingErrors);
+    if (!firstLayer) return profile;
+    const auto stride = firstLayer.decoded.size();
+    const auto declaredStride = keymap.value("layerStrideBytes");
+    if ((stride != kLayerStrideBytes && stride != kLegacyLayerStrideBytes) ||
+        (!declaredStride.isUndefined() && declaredStride.toInt() != stride)) {
+        return profile;
+    }
+
+    // Older exports split the contiguous device buffer at 252-byte intervals.
+    // Join the chunks before slicing at the real layer boundaries.
+    QByteArray keymapBuffer = firstLayer.decoded;
+    for (int i = 1; i < kLayerCount; ++i) {
+        const auto layer = QByteArray::fromBase64Encoding(layers[i].toString().toLatin1(),
+                                                         QByteArray::AbortOnBase64DecodingErrors);
+        if (!layer || layer.decoded.size() != stride) return profile;
+        keymapBuffer.append(layer.decoded);
+    }
+    for (size_t i = 0; i < profile.keymapLayers.size(); ++i) {
+        profile.keymapLayers[i] = keymapBuffer.mid(static_cast<qsizetype>(i) * kLayerStrideBytes,
+                                                  kLayerStrideBytes);
     }
 
     const QJsonObject lightingJson = obj.value("lighting").toObject();

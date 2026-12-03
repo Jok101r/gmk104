@@ -20,11 +20,13 @@ Application::Application(int& argc, char** argv)
     , engine_(std::make_unique<QQmlApplicationEngine>())
     , logger_(std::make_shared<core::Logger>()) {
     QGuiApplication::setOrganizationName("ZuoyaConfigurator");
+    // Keep the application name used by QSettings and QStandardPaths for existing installations.
     QGuiApplication::setApplicationName("Zuoya Keyboard Configurator");
-    QGuiApplication::setApplicationVersion("0.1.0");
+    QGuiApplication::setApplicationDisplayName(QStringLiteral(ZUOYA_APP_DISPLAY_NAME));
+    QGuiApplication::setApplicationVersion(QStringLiteral(ZUOYA_APP_VERSION));
 
     initLogging();
-    logger_->info("Application", "Zuoya Keyboard Configurator starting (Phase 5 — UI Foundation)");
+    logger_->info("Application", ZUOYA_APP_DISPLAY_NAME " starting");
 
     languageManager_ = std::make_unique<LanguageManager>(qtApp_.get(), engine_.get());
     themeManager_ = std::make_unique<ThemeManager>();
@@ -36,6 +38,8 @@ Application::~Application() {
     if (deviceManager_) {
         deviceManager_->disconnect();
     }
+    // Destroy the QML views while their context properties are still alive.
+    engine_.reset();
     if (logger_) {
         logger_->info("Application", "Shutting down");
         logger_->flush();
@@ -142,6 +146,8 @@ void Application::initDeviceManager() {
 }
 
 int Application::run() {
+    engine_->rootContext()->setContextProperty("appDisplayName",
+                                               QGuiApplication::applicationDisplayName());
     engine_->rootContext()->setContextProperty("appDeviceViewModel", deviceViewModel_.get());
     engine_->rootContext()->setContextProperty("appKeyboardLayoutModel", keyboardLayoutModel_.get());
     engine_->rootContext()->setContextProperty("appKeymapViewModel", keymapViewModel_.get());
@@ -153,9 +159,7 @@ int Application::run() {
                                                  keyboardSettingsViewModel_.get());
     engine_->rootContext()->setContextProperty("appLanguageManager", languageManager_.get());
     engine_->rootContext()->setContextProperty("appThemeManager", themeManager_.get());
-    // ZUOYA_APP_VERSION — a compile definition from app/CMakeLists.txt,
-    // sourced from PROJECT_VERSION in the root CMakeLists.txt.
-    engine_->rootContext()->setContextProperty("appVersion", QStringLiteral(ZUOYA_APP_VERSION));
+    engine_->rootContext()->setContextProperty("appVersion", QGuiApplication::applicationVersion());
 
     engine_->load(QUrl(QStringLiteral("qrc:/qml/Main.qml")));
 

@@ -4,6 +4,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <ctime>
+#include <future>
 #include <mutex>
 
 #include "core/DeviceDiscovery/MockDeviceDiscovery.h"
@@ -75,15 +76,16 @@ DeviceInfo makeZuoyaScreenDevice() {
 // pseudo-keycode) — convenient for verifying that each chunk is actually
 // written/read to its correct position; these are not confirmed real
 // device values.
-DeviceManager::TransportFactory makeRespondingTransportFactory() {
-    return []() -> std::unique_ptr<IKeyboardTransport> {
+DeviceManager::TransportFactory makeRespondingTransportFactory(
+    MockKeyboardTransport::WriteObserver observeWrite = {}) {
+    return [observeWrite = std::move(observeWrite)]() -> std::unique_ptr<IKeyboardTransport> {
         auto transport = std::make_unique<MockKeyboardTransport>();
         auto* raw = transport.get();
-        auto mockLayerBuffer =
-            std::make_shared<std::vector<uint8_t>>(DeviceManager::kLayerStrideBytes, 0);
-        for (uint16_t i = 0; i < DeviceManager::kLayerStrideBytes; i += 2) {
-            (*mockLayerBuffer)[i] = static_cast<uint8_t>(i >> 8);
-            (*mockLayerBuffer)[i + 1] = static_cast<uint8_t>(i & 0xFF);
+        // Model the device's full address space independently of the driver's stride.
+        auto mockKeymap = std::make_shared<std::vector<uint8_t>>(4 * 240, 0);
+        for (size_t i = 0; i < mockKeymap->size(); i += 2) {
+            (*mockKeymap)[i] = static_cast<uint8_t>(i >> 8);
+            (*mockKeymap)[i + 1] = static_cast<uint8_t>(i & 0xFF);
         }
         // The macro buffer persists across requests (unlike the old
         // MacroGetBuffer handler below, which always answered with 0xFF) —
@@ -105,8 +107,11 @@ DeviceManager::TransportFactory makeRespondingTransportFactory() {
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x02, 0xff, 0x00, 0x00, 0x49, 0x23,
             0x48, 0x22, 0x01, 0x31, 0x08, 0x26, 0x00, 0x64, 0x00, 0x00, 0x11, 0x00});
-        raw->setWriteObserver([raw, mockLayerBuffer, mockMacroBuffer, mockRgb,
-                                mockScreenConfig](const std::vector<uint8_t>& tx) {
+        raw->setWriteObserver([raw, mockKeymap, mockMacroBuffer, mockRgb, mockScreenConfig,
+                               observeWrite](const std::vector<uint8_t>& tx) {
+            if (observeWrite) {
+                observeWrite(tx);
+            }
             // The screen channel (interface B) uses a completely different
             // packet format (report id 0x04, 64 bytes) from interface C
             // (32 bytes, cmd byte at position 0) — size alone unambiguously
@@ -151,19 +156,14 @@ DeviceManager::TransportFactory makeRespondingTransportFactory() {
                 rx[1] = tx[1];
                 rx[2] = tx[2];
                 rx[3] = tx[3];
-                for (uint8_t i = 0; i < size && (offset % DeviceManager::kLayerStrideBytes) + i <
-                                                     mockLayerBuffer->size();
-                     ++i) {
-                    rx[4 + i] = (*mockLayerBuffer)[(offset % DeviceManager::kLayerStrideBytes) + i];
+                for (size_t i = 0; i < size && offset + i < mockKeymap->size(); ++i) {
+                    rx[4 + i] = (*mockKeymap)[offset + i];
                 }
             } else if (tx[0] == static_cast<uint8_t>(protocol::CommandId::DynamicKeymapSetBuffer)) {
                 const auto offset = static_cast<uint16_t>((tx[1] << 8) | tx[2]);
                 const uint8_t size = tx[3];
-                for (uint8_t i = 0;
-                     i < size &&
-                     (offset % DeviceManager::kLayerStrideBytes) + i < mockLayerBuffer->size();
-                     ++i) {
-                    (*mockLayerBuffer)[(offset % DeviceManager::kLayerStrideBytes) + i] = tx[4 + i];
+                for (size_t i = 0; i < size && offset + i < mockKeymap->size(); ++i) {
+                    (*mockKeymap)[offset + i] = tx[4 + i];
                 }
                 rx = tx; // SET_BUFFER echo-confirmation (see PROTOCOL.md round-trip test)
             } else if (tx[0] == static_cast<uint8_t>(protocol::CommandId::CustomGetValue) &&
@@ -362,6 +362,34 @@ TEST(DeviceManagerTest, DisconnectReturnsToDisconnectedAndClearsState) {
     EXPECT_FALSE(manager.capabilities().rgbLighting);
 }
 
+TEST(DeviceManagerTest, DisconnectDuringConnectLeavesDeviceDisconnected) {
+    auto discovery = std::make_shared<MockDeviceDiscovery>();
+    discovery->setDevices({makeZuoyaDevice()});
+    auto factory = makeRespondingTransportFactory();
+    std::promise<void> opening;
+    std::promise<void> resume;
+    auto openingStarted = opening.get_future();
+    auto canOpen = resume.get_future();
+    DeviceManager manager(discovery, [&] {
+        opening.set_value();
+        canOpen.wait();
+        return factory();
+    });
+    manager.connect(DeviceManager::confirmedZuoyaGmk104Filter());
+    if (openingStarted.wait_for(std::chrono::seconds(2)) != std::future_status::ready) {
+        resume.set_value();
+        FAIL() << "Connection did not reach the transport factory";
+    }
+
+    auto disconnected = std::async(std::launch::async, [&manager] { manager.disconnect(); });
+    EXPECT_EQ(disconnected.wait_for(std::chrono::milliseconds(50)), std::future_status::timeout);
+    resume.set_value();
+    disconnected.get();
+
+    EXPECT_EQ(manager.state(), DeviceState::Disconnected);
+    EXPECT_FALSE(manager.currentDevice().has_value());
+}
+
 TEST(DeviceManagerTest, ReconnectAfterDisconnectSucceeds) {
     auto discovery = std::make_shared<MockDeviceDiscovery>();
     discovery->setDevices({makeZuoyaDevice()});
@@ -434,45 +462,53 @@ TEST(DeviceManagerTest, ReadKeymapLayerReturnsFullBufferAssembledFromChunks) {
     ASSERT_TRUE(connectLatch.wait().hasValue());
 
     Latch<Result<std::vector<uint8_t>>> latch;
-    manager.readKeymapLayer(0, [&latch](Result<std::vector<uint8_t>> r) { latch.set(std::move(r)); });
+    manager.readKeymapLayer(3, [&latch](Result<std::vector<uint8_t>> r) { latch.set(std::move(r)); });
     auto result = latch.wait();
     ASSERT_TRUE(result.hasValue());
-    ASSERT_EQ(result.value().size(), DeviceManager::kLayerStrideBytes);
+    ASSERT_EQ(result.value().size(), 240);
     // The mock fills the buffer with offset_hi/offset_lo at every even
     // position (see makeRespondingTransportFactory) — we verify that
     // chunks are assembled in the right order at the right positions,
     // not shuffled or truncated.
-    EXPECT_EQ(result.value()[0], 0x00);
-    EXPECT_EQ(result.value()[1], 0x00);
-    EXPECT_EQ(result.value()[100], 0x00);
-    EXPECT_EQ(result.value()[101], 100);
-    EXPECT_EQ(result.value()[250], 0x00);
-    EXPECT_EQ(result.value()[251], 250);
+    EXPECT_EQ(result.value()[0], 0x02);
+    EXPECT_EQ(result.value()[1], 0xD0); // 720, start of layer 3
+    EXPECT_EQ(result.value()[100], 0x03);
+    EXPECT_EQ(result.value()[101], 0x34); // 820
+    EXPECT_EQ(result.value()[238], 0x03);
+    EXPECT_EQ(result.value()[239], 0xBE); // 958
 }
 
-TEST(DeviceManagerTest, WriteKeymapEntryRoundTripsThroughReadKeymapLayer) {
+TEST(DeviceManagerTest, WriteKeymapEntryTargetsPauseOnSelectedLayer) {
     auto discovery = std::make_shared<MockDeviceDiscovery>();
     discovery->setDevices({makeZuoyaDevice()});
-    DeviceManager manager(discovery, makeRespondingTransportFactory());
+    std::vector<uint8_t> writeReport;
+    DeviceManager manager(discovery, makeRespondingTransportFactory([&](const auto& report) {
+        if (report[0] == static_cast<uint8_t>(protocol::CommandId::DynamicKeymapSetBuffer)) {
+            writeReport = report;
+        }
+    }));
 
     Latch<Result<void>> connectLatch;
     manager.connect(DeviceManager::confirmedZuoyaGmk104Filter(),
                      [&connectLatch](Result<void> r) { connectLatch.set(std::move(r)); });
     ASSERT_TRUE(connectLatch.wait().hasValue());
 
-    // offset=2 corresponds to F1 in the real layout (see PROTOCOL.md) —
-    // here it's simply an arbitrary position for testing a write.
     Latch<Result<void>> writeLatch;
-    manager.writeKeymapEntry(0, 2, 0x0029 /* KC_ESCAPE */,
+    manager.writeKeymapEntry(2, 212, 0x0048,
                               [&writeLatch](Result<void> r) { writeLatch.set(std::move(r)); });
     ASSERT_TRUE(writeLatch.wait().hasValue());
+    ASSERT_GE(writeReport.size(), 6u);
+    EXPECT_EQ(writeReport[1], 0x02);
+    EXPECT_EQ(writeReport[2], 0xB4); // 2 × 240 + 212
 
     Latch<Result<std::vector<uint8_t>>> readLatch;
-    manager.readKeymapLayer(0, [&readLatch](Result<std::vector<uint8_t>> r) { readLatch.set(std::move(r)); });
+    manager.readKeymapLayer(2, [&readLatch](Result<std::vector<uint8_t>> r) { readLatch.set(std::move(r)); });
     auto result = readLatch.wait();
     ASSERT_TRUE(result.hasValue());
-    EXPECT_EQ(result.value()[2], 0x00);
-    EXPECT_EQ(result.value()[3], 0x29);
+    EXPECT_EQ(result.value()[211], 0xB2);
+    EXPECT_EQ(result.value()[212], 0x00);
+    EXPECT_EQ(result.value()[213], 0x48);
+    EXPECT_EQ(result.value()[215], 0xB6);
 }
 
 TEST(DeviceManagerTest, WriteKeymapLayerWritesFullBufferInChunks) {
@@ -488,15 +524,22 @@ TEST(DeviceManagerTest, WriteKeymapLayerWritesFullBufferInChunks) {
     std::vector<uint8_t> newBuffer(DeviceManager::kLayerStrideBytes, 0xAB);
 
     Latch<Result<void>> writeLatch;
-    manager.writeKeymapLayer(0, newBuffer,
+    manager.writeKeymapLayer(2, newBuffer,
                               [&writeLatch](Result<void> r) { writeLatch.set(std::move(r)); });
     ASSERT_TRUE(writeLatch.wait().hasValue());
 
     Latch<Result<std::vector<uint8_t>>> readLatch;
-    manager.readKeymapLayer(0, [&readLatch](Result<std::vector<uint8_t>> r) { readLatch.set(std::move(r)); });
+    manager.readKeymapLayer(2, [&readLatch](Result<std::vector<uint8_t>> r) { readLatch.set(std::move(r)); });
     auto result = readLatch.wait();
     ASSERT_TRUE(result.hasValue());
     ASSERT_EQ(result.value(), newBuffer);
+
+    Latch<Result<std::vector<uint8_t>>> nextLayer;
+    manager.readKeymapLayer(3, [&nextLayer](auto r) { nextLayer.set(std::move(r)); });
+    const auto adjacent = nextLayer.wait();
+    ASSERT_TRUE(adjacent.hasValue());
+    EXPECT_EQ(adjacent.value()[0], 0x02);
+    EXPECT_EQ(adjacent.value()[1], 0xD0);
 }
 
 TEST(DeviceManagerTest, ReadKeymapLayerFailsWhenNotReady) {
@@ -723,6 +766,44 @@ TEST(DeviceManagerTest, ScreenChannelUnavailableWhenInterfaceBMissing) {
     EXPECT_EQ(result.error().code, ErrorCode::DeviceNotOpen);
 }
 
+TEST(DeviceManagerTest, DisconnectCompletesPendingScreenReadAndAllowsReconnect) {
+    auto discovery = std::make_shared<MockDeviceDiscovery>();
+    discovery->setDevices({makeZuoyaDevice(), makeZuoyaScreenDevice()});
+    std::promise<Result<protocol::ScreenConfig>> screenReply;
+    auto reply = screenReply.get_future();
+    DeviceManager manager(discovery, makeRespondingTransportFactory());
+    const auto filter = DeviceManager::confirmedZuoyaGmk104Filter();
+
+    Latch<Result<void>> connectLatch;
+    manager.connect(filter, [&connectLatch](Result<void> result) {
+        connectLatch.set(std::move(result));
+    });
+    ASSERT_TRUE(connectLatch.wait().hasValue());
+    ASSERT_TRUE(manager.screenChannelAvailable());
+
+    manager.readScreenConfig([&screenReply](Result<protocol::ScreenConfig> result) {
+        screenReply.set_value(std::move(result));
+    });
+    manager.disconnect();
+
+    ASSERT_EQ(reply.wait_for(std::chrono::seconds(0)), std::future_status::ready);
+    auto result = reply.get();
+    if (result.hasError()) {
+        EXPECT_TRUE(result.error().code == ErrorCode::Cancelled ||
+                    result.error().code == ErrorCode::DeviceNotOpen);
+    }
+    EXPECT_EQ(manager.state(), DeviceState::Disconnected);
+    EXPECT_FALSE(manager.screenChannelAvailable());
+
+    Latch<Result<void>> reconnectLatch;
+    manager.connect(filter, [&reconnectLatch](Result<void> result) {
+        reconnectLatch.set(std::move(result));
+    });
+    ASSERT_TRUE(reconnectLatch.wait().hasValue());
+    EXPECT_TRUE(manager.screenChannelAvailable());
+    manager.disconnect();
+}
+
 TEST(DeviceManagerTest, ReadScreenConfigReturnsRealCapturedValues) {
     auto discovery = std::make_shared<MockDeviceDiscovery>();
     discovery->setDevices({makeZuoyaDevice(), makeZuoyaScreenDevice()});
@@ -744,6 +825,61 @@ TEST(DeviceManagerTest, ReadScreenConfigReturnsRealCapturedValues) {
     EXPECT_EQ(result.value().underglowBrightness(), 4);
     EXPECT_EQ(result.value().image1Frames(), 73);
     EXPECT_EQ(result.value().image2Frames(), 17);
+}
+
+TEST(DeviceManagerTest, UploadsBothScreenSlotsAfterReconnect) {
+    auto discovery = std::make_shared<MockDeviceDiscovery>();
+    discovery->setDevices({makeZuoyaDevice(), makeZuoyaScreenDevice()});
+    std::vector<std::vector<uint8_t>> frameReports;
+    Latch<Result<void>> uploadReply;
+    Latch<Result<protocol::ScreenConfig>> configReply;
+    auto factory = makeRespondingTransportFactory([&frameReports](const std::vector<uint8_t>& tx) {
+        if (tx.size() == protocol::kScreenReportSize &&
+            tx[3] == static_cast<uint8_t>(protocol::ScreenCommandId::FrameData)) {
+            frameReports.push_back(tx);
+        }
+    });
+    DeviceManager manager(discovery, std::move(factory));
+    const auto connect = [&manager]() {
+        Latch<Result<void>> reply;
+        manager.connect(DeviceManager::confirmedZuoyaGmk104Filter(),
+                        [&reply](Result<void> result) { reply.set(std::move(result)); });
+        return reply.wait();
+    };
+    ASSERT_TRUE(connect().hasValue());
+    manager.disconnect();
+    ASSERT_TRUE(connect().hasValue());
+    ASSERT_TRUE(manager.screenChannelAvailable());
+
+    const std::vector<uint8_t> slot0(protocol::kScreenFrameSize, 0x21);
+    const std::vector<uint8_t> slot1(protocol::kScreenFrameSize, 0x42);
+    manager.uploadImage({slot0}, {slot1}, 120, 2,
+                        [&uploadReply](Result<void> result) {
+                            uploadReply.set(std::move(result));
+                        });
+    ASSERT_TRUE(uploadReply.wait().hasValue());
+
+    std::vector<uint8_t> uploaded;
+    for (const auto& report : frameReports) {
+        const size_t offset = report[5] | (report[6] << 8) | (report[7] << 16);
+        ASSERT_EQ(offset, uploaded.size());
+        ASSERT_LE(report[4], protocol::kMaxScreenDataChunk);
+        uploaded.insert(uploaded.end(), report.begin() + 8, report.begin() + 8 + report[4]);
+    }
+    auto expected = slot0;
+    expected.insert(expected.end(), slot1.begin(), slot1.end());
+    EXPECT_EQ(uploaded, expected);
+
+    manager.readScreenConfig([&configReply](Result<protocol::ScreenConfig> result) {
+        configReply.set(std::move(result));
+    });
+    auto config = configReply.wait();
+    ASSERT_TRUE(config.hasValue());
+    EXPECT_EQ(config.value().image1Frames(), 1);
+    EXPECT_EQ(config.value().image2Frames(), 1);
+    EXPECT_EQ(config.value().showImage(), 2);
+    EXPECT_EQ(config.value().frameDurationMs(), 120);
+    EXPECT_EQ(config.value().underglowBrightness(), 4);
 }
 
 TEST(DeviceManagerTest, SyncTimeUpdatesOnlyTimeFields) {

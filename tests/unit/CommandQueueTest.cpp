@@ -4,6 +4,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 
 #include "core/Queue/CommandQueue.h"
 #include "core/Transport/MockKeyboardTransport.h"
@@ -381,6 +382,50 @@ TEST(CommandQueueTest, StopCancelsRemainingQueuedCommands) {
     auto result = latch.wait();
     ASSERT_TRUE(result.hasError());
     EXPECT_EQ(result.error().code, ErrorCode::Cancelled);
+}
+
+TEST(CommandQueueTest, EnqueueAfterStopReportsCancellationImmediately) {
+    auto transport = std::make_shared<MockKeyboardTransport>();
+    std::optional<Result<std::vector<uint8_t>>> result;
+    CommandQueue queue(transport);
+    queue.start();
+    queue.stop();
+
+    DeviceCommand command;
+    command.callback = [&result](Result<std::vector<uint8_t>> response) {
+        result = std::move(response);
+    };
+    queue.enqueue(std::move(command));
+
+    ASSERT_TRUE(result.has_value());
+    ASSERT_TRUE(result->hasError());
+    EXPECT_EQ(result->error().code, ErrorCode::Cancelled);
+    EXPECT_EQ(queue.pendingCount(), 0u);
+}
+
+TEST(CommandQueueTest, StartAfterStopProcessesNewCommands) {
+    auto transport = std::make_shared<MockKeyboardTransport>();
+    ASSERT_TRUE(transport->open(makeTestDevice()).hasValue());
+    transport->setWriteObserver([device = transport.get()](const std::vector<uint8_t>& report) {
+        device->queueInboundReport(report);
+    });
+
+    CallbackLatch reply;
+    CommandQueue queue(transport);
+    queue.start();
+    queue.stop();
+    queue.start();
+
+    DeviceCommand command;
+    command.payload = {0x01, 0x02};
+    command.callback = [&reply](Result<std::vector<uint8_t>> result) {
+        reply.set(std::move(result));
+    };
+    queue.enqueue(std::move(command));
+
+    auto result = reply.wait();
+    ASSERT_TRUE(result.hasValue());
+    EXPECT_EQ(result.value(), (std::vector<uint8_t>{0x01, 0x02}));
 }
 
 // Phase 11 (Stabilization): "long-running" usage — hundreds of commands per

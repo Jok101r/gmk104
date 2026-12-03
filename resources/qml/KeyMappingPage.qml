@@ -22,6 +22,12 @@ Item {
     required property var layoutModel
     required property var keymapViewModel
 
+    onVisibleChanged: {
+        if (visible && deviceViewModel.isReady && !keymapViewModel.loading) {
+            keymapViewModel.reload()
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: theme.spacingLarge
@@ -54,11 +60,11 @@ Item {
             }
             Repeater {
                 model: root.keymapViewModel.layerCount
-                delegate: Button {
+                delegate: ConfiguratorButton {
                     required property int index
                     text: qsTr("Layer %1").arg(index)
                     highlighted: root.keymapViewModel.currentLayer === index
-                    enabled: !root.keymapViewModel.loading
+                    enabled: root.deviceViewModel.isReady && !root.keymapViewModel.loading
                     onClicked: root.keymapViewModel.setCurrentLayer(index)
                 }
             }
@@ -199,6 +205,8 @@ Item {
                 Layout.fillHeight: true
                 Layout.minimumWidth: 260
                 visible: root.keymapViewModel.selectedKeyAssignable
+                enabled: root.deviceViewModel.isReady && root.keymapViewModel.layerLoaded
+                         && !root.keymapViewModel.loading
                 clip: true
                 spacing: theme.spacingSmall
                 model: {

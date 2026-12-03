@@ -151,6 +151,34 @@ TEST(ProfileTest, FromJsonAcceptsVersion2ProfileWithoutMacros) {
     EXPECT_TRUE(restored.hasLighting);
 }
 
+TEST(ProfileTest, FromJsonReassemblesLegacyKeymapBeforeSplittingLayers) {
+    const Profile original = makeSampleProfile();
+    QJsonObject json = original.toJson();
+    QJsonObject keymap = json.value("keymap").toObject();
+    QByteArray legacyStream;
+    for (const auto& layer : original.keymapLayers) {
+        legacyStream.append(layer);
+    }
+    constexpr int legacyStride = 252;
+    legacyStream.append(QByteArray((legacyStride - Profile::kLayerStrideBytes)
+                                       * Profile::kLayerCount, '\xFF'));
+    QJsonArray chunks;
+    for (int layer = 0; layer < Profile::kLayerCount; ++layer) {
+        chunks.append(QString::fromLatin1(
+            legacyStream.mid(layer * legacyStride, legacyStride).toBase64()));
+    }
+    keymap["layers"] = chunks;
+    keymap["layerStrideBytes"] = legacyStride;
+    json["keymap"] = keymap;
+
+    bool ok = false;
+    const Profile restored = Profile::fromJson(json, ok);
+    ASSERT_TRUE(ok);
+    EXPECT_EQ(restored.keymapLayers, original.keymapLayers);
+    EXPECT_EQ(restored.macroBuffer, original.macroBuffer);
+    EXPECT_EQ(restored.toJson().value("keymap").toObject().value("layerStrideBytes").toInt(), 240);
+}
+
 TEST(ProfileTest, FromJsonAcceptsVersion1ProfileWithoutKeyboardSettings) {
     // Backward compatibility: profiles exported before Phase 13 (version 1)
     // do not contain keyboardSettings — they must still import successfully
@@ -227,7 +255,7 @@ TEST(ProfileTest, FromJsonRejectsWrongLayerCount) {
 
 TEST(ProfileTest, FromJsonRejectsLayerWithWrongDecodedLength) {
     // Simulates a corrupted/hand-edited file: valid base64, but not the
-    // confirmed layer stride length (252 bytes, see PROTOCOL.md) — e.g. a
+    // confirmed or legacy layer stride length (see PROTOCOL.md) — e.g. a
     // file from a different firmware/schema version.
     QJsonObject json = makeSampleProfile().toJson();
     QJsonObject keymap = json.value("keymap").toObject();

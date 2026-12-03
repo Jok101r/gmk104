@@ -58,10 +58,8 @@ enum class DeviceState {
 // CommandQueue (TZ, section 9). The UI/service layer must only go
 // through DeviceManager, never directly into IKeyboardTransport.
 //
-// connect()/disconnect() run on their own thread (never
-// block the caller — TZ, section 37/38). Public data-reading commands
-// (getProtocolVersion/getLayerCount) are asynchronous — the callback
-// is invoked on the CommandQueue worker thread.
+// Connection runs on a worker thread. Disconnect waits for connection and
+// pending I/O to finish. Public data-reading commands complete via callbacks.
 //
 // A deliberate scope limitation for Phase 4 (TZ, section 46: "it is
 // safe to read information from the device"): only
@@ -112,11 +110,11 @@ public:
     //
     // Confirmed size of one keymap buffer layer — see
     // PROTOCOL.md, "Keymap: read and write confirmed":
-    // 4 layers × 252 bytes (126 keycode slots of 2 bytes each, big-endian).
-    static constexpr uint16_t kLayerStrideBytes = 252;
+    // 4 layers × 240 bytes (8 × 15 big-endian keycodes of 2 bytes each).
+    static constexpr uint16_t kLayerStrideBytes = protocol::kGmk104KeymapLayerBytes;
 
     // Reads the ENTIRE buffer of the given layer (multiple chunk requests
-    // internally, transparent to the caller). Result — 252 bytes = 126 keycodes.
+    // internally, transparent to the caller). Result — 240 bytes = 120 keycodes.
     void readKeymapLayer(uint8_t layer, std::function<void(Result<std::vector<uint8_t>>)> callback);
 
     // Writes a SINGLE keycode (2 bytes) at offset offsetWithinLayer
@@ -129,7 +127,7 @@ public:
 
     // Writes the ENTIRE layer buffer (exactly kLayerStrideBytes bytes) in chunks —
     // used by Profiles (Phase 10) when applying a profile, so as not to
-    // send 126 separate commands per layer (SET_BUFFER accepts up to
+    // send 120 separate commands per layer (SET_BUFFER accepts up to
     // kMaxBufferChunk bytes at a time, see KeyboardProtocol).
     void writeKeymapLayer(uint8_t layer, std::vector<uint8_t> buffer,
                            std::function<void(Result<void>)> callback);
@@ -260,6 +258,7 @@ public:
                       uint8_t showImage, std::function<void(Result<void>)> callback);
 
 private:
+    [[nodiscard]] Result<std::shared_ptr<CommandQueue>> keymapQueue(uint8_t layer) const;
     void setRgbCustomValueByte(protocol::RgbMatrixValue which, uint8_t value,
                                 std::function<void(Result<void>)> callback);
 
@@ -271,10 +270,12 @@ private:
                                         std::function<void(Result<void>)> callback);
 
     void setState(DeviceState state);
+    void closeDevice();
     void runConnectSequence(DeviceFilter filter, std::function<void(Result<void>)> onComplete);
-    [[nodiscard]] Result<std::vector<uint8_t>> sendBlocking(std::vector<uint8_t> payload,
-                                                             std::chrono::milliseconds timeout,
-                                                             int retryCount);
+    [[nodiscard]] Result<std::vector<uint8_t>> sendBlocking(CommandQueue& queue,
+                                                           std::vector<uint8_t> payload,
+                                                           std::chrono::milliseconds timeout,
+                                                           int retryCount);
 
     // Filter for the second HID interface (screen/backlight/time) — see
     // PROTOCOL.md. VID/PID are the same as confirmedZuoyaGmk104Filter().
@@ -304,8 +305,7 @@ private:
     // running in parallel — they are stored here and joined in disconnect()/
     // the destructor, to guarantee that none of them outlives
     // DeviceManager (otherwise — use-after-free on the captured `this`).
-    void spawnScreenWorker(std::function<void()> task);
-    void joinScreenWorkers();
+    [[nodiscard]] bool spawnScreenWorker(std::function<void()> task);
 
     std::shared_ptr<IDeviceDiscovery> discovery_;
     TransportFactory transportFactory_;
@@ -326,7 +326,6 @@ private:
     std::shared_ptr<IKeyboardTransport> screenTransport_;
     std::shared_ptr<CommandQueue> screenCommandQueue_;
 
-    std::mutex screenThreadsMutex_;
     std::vector<std::thread> screenThreads_;
 
     std::thread connectThread_;

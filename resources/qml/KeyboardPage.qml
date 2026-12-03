@@ -19,32 +19,22 @@ Item {
     required property var theme
     required property var deviceViewModel
     required property var keyboardSettingsViewModel
+    required property var keyRects
 
-    // Underglow/LED effect names — NOT found in our own protocol
-    // investigation of this GMK104 (see PROTOCOL.md), taken from the
-    // third-party open-source project gmk87-node for the same vendor/
-    // VID/PID (github.com/codedgar/gmk87-node,
-    // electron/renderer/views/colors.js). The indices match the fields
-    // already confirmed on OUR device (underglow.effect, led.mode,
-    // led.color), but the "index N = this name" mapping itself is honestly
-    // marked as unverified by us personally — see the hints below the
-    // lists.
+    readonly property bool canChangeSettings: deviceViewModel.isReady
+                                              && keyboardSettingsViewModel.loaded
+                                              && !keyboardSettingsViewModel.loading
+
+    // Positions follow the wired GMK104 VIA definition. These indices
+    // are sent unchanged by the preview gallery.
     readonly property var underglowEffectNames: [
-        qsTr("Off"), qsTr("Horizontal Dimming Wave"), qsTr("Horizontal Pulse Wave"),
-        qsTr("Waterfall"), qsTr("Full Cycling Colors"), qsTr("Breathing"),
+        qsTr("Off"), qsTr("Wave"), qsTr("Color Cloud"),
+        qsTr("Vortex"), qsTr("Full Cycling Colors"), qsTr("Breathing"),
         qsTr("Full One Color"), qsTr("Glow Pressed Key"), qsTr("Glow Spreading"),
-        qsTr("Glow Row"), qsTr("Random Pattern"), qsTr("Rainbow Cycle"),
-        qsTr("Rainbow Waterfall"), qsTr("Wave from Center"), qsTr("Circling JK"),
-        qsTr("Raining"), qsTr("Wave Left-Right"), qsTr("Slow Saturation Cycle"),
-        qsTr("Slow Rainbow from Center"),
-    ]
-    readonly property var ledModeNames: [
-        qsTr("Blinking One Color"), qsTr("Pulse Rainbow"), qsTr("Blinking One Color Alt"),
-        qsTr("Fixed Color"), qsTr("Fixed Color Alt"),
-    ]
-    readonly property var ledColorNames: [
-        qsTr("Red"), qsTr("Orange"), qsTr("Yellow"), qsTr("Green"), qsTr("Teal"),
-        qsTr("Blue"), qsTr("Purple"), qsTr("White"), qsTr("Off"),
+        qsTr("Laser"), qsTr("Starlight"), qsTr("Flowers Open"),
+        qsTr("Rainbow Wave"), qsTr("Wave Bar"), qsTr("Meteor"),
+        qsTr("Raining"), qsTr("Scanner"), qsTr("Trigger Color"),
+        qsTr("Center Spread"),
     ]
 
     // A background for clearing focus: clicking any empty spot on the
@@ -86,15 +76,16 @@ Item {
             contentHeight: content.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
 
             ColumnLayout {
                 id: content
                 width: parent.width
                 spacing: theme.spacingLarge
-                enabled: root.keyboardSettingsViewModel.loaded && !root.keyboardSettingsViewModel.loading
 
                 // --- Win-lock ------------------------------------------------
                 Rectangle {
+                    enabled: root.canChangeSettings
                     Layout.fillWidth: true
                     radius: theme.radiusMedium
                     color: theme.surface
@@ -129,6 +120,7 @@ Item {
 
                 // --- Presets -------------------------------------------
                 Rectangle {
+                    enabled: root.canChangeSettings
                     Layout.fillWidth: true
                     radius: theme.radiusMedium
                     color: theme.surface
@@ -161,7 +153,7 @@ Item {
                             spacing: theme.spacingSmall
                             Repeater {
                                 model: root.keyboardSettingsViewModel.presetNames()
-                                delegate: Button {
+                                delegate: ConfiguratorButton {
                                     required property string modelData
                                     text: modelData
                                     onClicked: root.keyboardSettingsViewModel.applyPreset(modelData)
@@ -203,202 +195,86 @@ Item {
                             }
                         }
                         Text {
-                            text: qsTr("Effect/mode/color names below are from a community reference for the same controller family — not verified against this exact firmware build.")
+                            text: qsTr("Effect names follow the GMK104 wired VIA definition.")
                             color: theme.textDisabled
                             font.pixelSize: theme.fontSizeSmall - 1
                             wrapMode: Text.WordWrap
                             Layout.fillWidth: true
                         }
-                        Text {
-                            // A firmware quirk, not an app bug: underglow
-                            // On/Off is controlled by a SEPARATE, hidden
-                            // firmware toggle (the same physical RGB_TOG
-                            // hotkey, see PROTOCOL.md, "RGB_TOG does
-                            // actually toggle the lighting") — this bit is
-                            // NOT read or written through the protocol we
-                            // know, so changing the effect from here
-                            // sometimes turns off the lighting on the
-                            // device until the hotkey is pressed again —
-                            // this cannot be worked around in software.
-                            text: qsTr("Changing the effect/brightness/speed here may turn the underglow off on the device — this is a firmware quirk (a separate hidden on/off toggle, the same one behind the RGB_TOG hardware hotkey) that isn't controllable through the protocol we've found. If it turns off, press the underglow toggle key on the keyboard itself to turn it back on.")
-                            color: theme.warning
-                            font.pixelSize: theme.fontSizeSmall - 1
-                            wrapMode: Text.WordWrap
+                        LightingEffectGallery {
                             Layout.fillWidth: true
+                            theme: root.theme
+                            keyRects: root.keyRects
+                            effectNames: root.underglowEffectNames
+                            currentEffect: root.keyboardSettingsViewModel.underglowEffect
+                            available: root.canChangeSettings
+                            onEffectApplied: (effect) => root.keyboardSettingsViewModel.setUnderglowEffect(effect)
                         }
 
-                        KeyboardEffectPicker {
-                            theme: root.theme
-                            label: qsTr("Effect")
-                            names: root.underglowEffectNames
-                            currentIndex: root.keyboardSettingsViewModel.underglowEffect
-                            onSelected: (index) => root.keyboardSettingsViewModel.setUnderglowEffect(index)
-                        }
-                        KeyboardSlider {
-                            theme: root.theme
-                            label: qsTr("Brightness")
-                            suffix: "%"
-                            from: 0; to: 100
-                            // The real values of this field that we've
-                            // seen (our own device reads and the
-                            // gmk87-node presets) are always 0-9, hence the
-                            // percentage scale. This is NOT confirmed by a
-                            // dedicated test of "what happens if you write
-                            // >9" — values outside this range simply have
-                            // never been observed.
-                            value: Math.round(root.keyboardSettingsViewModel.underglowBrightness * 100 / 9)
-                            onMoved: (v) => root.keyboardSettingsViewModel.setUnderglowBrightness(Math.round(v * 9 / 100))
-                        }
-                        KeyboardSlider {
-                            theme: root.theme
-                            label: qsTr("Speed")
-                            suffix: "%"
-                            from: 0; to: 100
-                            value: Math.round(root.keyboardSettingsViewModel.underglowSpeed * 100 / 9)
-                            onMoved: (v) => root.keyboardSettingsViewModel.setUnderglowSpeed(Math.round(v * 9 / 100))
-                        }
-                        RowLayout {
-                            Text {
-                                text: qsTr("Orientation (reversed)")
-                                color: theme.textSecondary
-                                font.pixelSize: theme.fontSizeSmall
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: root.theme.spacingMedium
+                            enabled: root.canChangeSettings
+                            KeyboardSlider {
+                                theme: root.theme
+                                label: qsTr("Brightness")
+                                suffix: "%"
+                                from: 0; to: 100
+                                // The real values of this field that we've
+                                // seen (our own device reads and the
+                                // gmk87-node presets) are always 0-9, hence the
+                                // percentage scale. This is NOT confirmed by a
+                                // dedicated test of "what happens if you write
+                                // >9" — values outside this range simply have
+                                // never been observed.
+                                value: Math.round(root.keyboardSettingsViewModel.underglowBrightness * 100 / 9)
+                                onMoved: (v) => root.keyboardSettingsViewModel.setUnderglowBrightness(Math.round(v * 9 / 100))
+                            }
+                            KeyboardSlider {
+                                theme: root.theme
+                                label: qsTr("Speed")
+                                suffix: "%"
+                                from: 0; to: 100
+                                value: Math.round(root.keyboardSettingsViewModel.underglowSpeed * 100 / 9)
+                                onMoved: (v) => root.keyboardSettingsViewModel.setUnderglowSpeed(Math.round(v * 9 / 100))
+                            }
+                            RowLayout {
+                                Text {
+                                    text: qsTr("Orientation (reversed)")
+                                    color: theme.textSecondary
+                                    font.pixelSize: theme.fontSizeSmall
+                                    Layout.fillWidth: true
+                                }
+                                Switch {
+                                    checked: root.keyboardSettingsViewModel.underglowOrientation === 1
+                                    onToggled: root.keyboardSettingsViewModel.setUnderglowOrientation(checked ? 1 : 0)
+                                }
+                            }
+
+                            RowLayout {
+                                Text {
+                                    text: qsTr("Rainbow")
+                                    color: theme.textSecondary
+                                    font.pixelSize: theme.fontSizeSmall
+                                    Layout.fillWidth: true
+                                }
+                                Switch {
+                                    checked: root.keyboardSettingsViewModel.underglowRainbow
+                                    onToggled: root.keyboardSettingsViewModel.setUnderglowRainbow(checked)
+                                }
+                            }
+
+                            SVColorPicker {
                                 Layout.fillWidth: true
-                            }
-                            Switch {
-                                checked: root.keyboardSettingsViewModel.underglowOrientation === 1
-                                onToggled: root.keyboardSettingsViewModel.setUnderglowOrientation(checked ? 1 : 0)
-                            }
-                        }
-
-                        RowLayout {
-                            Text {
-                                text: qsTr("Rainbow")
-                                color: theme.textSecondary
-                                font.pixelSize: theme.fontSizeSmall
-                                Layout.fillWidth: true
-                            }
-                            Switch {
-                                checked: root.keyboardSettingsViewModel.underglowRainbow
-                                onToggled: root.keyboardSettingsViewModel.setUnderglowRainbow(checked)
-                            }
-                        }
-
-                        Text {
-                            text: qsTr("Color")
-                            color: theme.textSecondary
-                            font.pixelSize: theme.fontSizeSmall
-                        }
-                        SVColorPicker {
-                            Layout.alignment: Qt.AlignHCenter
-                            pickerWidth: 220
-                            red: root.keyboardSettingsViewModel.underglowHueRed
-                            green: root.keyboardSettingsViewModel.underglowHueGreen
-                            blue: root.keyboardSettingsViewModel.underglowHueBlue
-                            onPicked: (r, g, b) => root.keyboardSettingsViewModel.setUnderglowColor(r, g, b)
-                        }
-                    }
-                }
-
-                // --- Big LED ------------------------------------------------
-                Rectangle {
-                    Layout.fillWidth: true
-                    radius: theme.radiusMedium
-                    color: theme.surface
-                    border.color: theme.border
-                    Layout.preferredHeight: ledColumn.implicitHeight + theme.spacingMedium * 2
-
-                    ColumnLayout {
-                        id: ledColumn
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.margins: theme.spacingMedium
-                        spacing: theme.spacingMedium
-
-                        Text {
-                            text: qsTr("Indicator LED")
-                            color: theme.textPrimary
-                            font.pixelSize: theme.fontSizeBase
-                            font.bold: true
-                        }
-
-                        KeyboardEffectPicker {
-                            theme: root.theme
-                            label: qsTr("Mode")
-                            names: root.ledModeNames
-                            currentIndex: root.keyboardSettingsViewModel.ledMode
-                            onSelected: (index) => root.keyboardSettingsViewModel.setLedMode(index)
-                        }
-                        KeyboardSlider {
-                            theme: root.theme
-                            label: qsTr("Saturation")
-                            from: 0; to: 255
-                            value: root.keyboardSettingsViewModel.ledSaturation
-                            onMoved: (v) => root.keyboardSettingsViewModel.setLedSaturation(v)
-                        }
-                        KeyboardEffectPicker {
-                            theme: root.theme
-                            label: qsTr("Color")
-                            names: root.ledColorNames
-                            currentIndex: root.keyboardSettingsViewModel.ledColor
-                            onSelected: (index) => root.keyboardSettingsViewModel.setLedColor(index)
-                        }
-
-                        RowLayout {
-                            Text {
-                                text: qsTr("Rainbow")
-                                color: theme.textSecondary
-                                font.pixelSize: theme.fontSizeSmall
-                                Layout.fillWidth: true
-                            }
-                            Switch {
-                                checked: root.keyboardSettingsViewModel.ledRainbow
-                                onToggled: root.keyboardSettingsViewModel.setLedRainbow(checked)
+                                theme: root.theme
+                                red: root.keyboardSettingsViewModel.underglowHueRed
+                                green: root.keyboardSettingsViewModel.underglowHueGreen
+                                blue: root.keyboardSettingsViewModel.underglowHueBlue
+                                onPicked: (r, g, b) => root.keyboardSettingsViewModel.setUnderglowColor(r, g, b)
                             }
                         }
                     }
                 }
-            }
-        }
-
-        Text {
-            visible: !root.deviceViewModel.isReady
-            text: qsTr("Connect the keyboard to view and change these settings.")
-            color: theme.textDisabled
-            font.pixelSize: theme.fontSizeSmall
-        }
-    }
-
-    component KeyboardEffectPicker: ColumnLayout {
-        property var theme
-        property string label
-        property var names: []
-        property int currentIndex: 0
-        signal selected(int index)
-
-        spacing: 4
-
-        Text {
-            text: label
-            color: theme ? theme.textPrimary : "white"
-            font.pixelSize: theme ? theme.fontSizeBase : 12
-        }
-        ComboBox {
-            id: effectCombo
-            Layout.fillWidth: true
-            model: parent.names
-            currentIndex: Math.min(parent.currentIndex, parent.names.length - 1)
-            onActivated: (index) => {
-                parent.selected(index)
-                // Clear focus IMMEDIATELY after selection — otherwise it
-                // stayed on this ComboBox, and the next interaction with a
-                // DIFFERENT control (slider, button) could accidentally
-                // change the effect again (user complaint). The
-                // background MouseArea on KeyboardPage.qml only clears
-                // focus on a click OUTSIDE all controls — that's not
-                // enough when the next click lands on another working
-                // control.
-                effectCombo.focus = false
             }
         }
     }

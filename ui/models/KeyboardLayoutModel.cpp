@@ -1,8 +1,23 @@
 #include "ui/models/KeyboardLayoutModel.h"
 
+#include <QRectF>
+
 #include "ui/models/KeyboardLayout.h"
 
 namespace zuoya::ui {
+
+QVariantList KeyboardLayoutModel::keyRects() const {
+    QVariantList rects;
+    const auto& layout = confirmedZuoyaGmk104Layout();
+    rects.reserve(static_cast<qsizetype>(layout.size()));
+    for (const auto& key : layout) {
+        rects.push_back(QRectF(static_cast<qreal>(key.x),
+                               static_cast<qreal>(key.y),
+                               static_cast<qreal>(key.width),
+                               static_cast<qreal>(key.height)));
+    }
+    return rects;
+}
 
 KeyboardLayoutModel::KeyboardLayoutModel(QObject* parent) : QAbstractListModel(parent) {}
 

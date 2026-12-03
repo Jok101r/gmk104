@@ -518,10 +518,12 @@ offset 150-238:   LCtrl, LGUI, LAlt, NO, [0x7820=?, presumably an Fn key],
                    RAlt, [0x5221=?], RAlt(dup), RCtrl, Left,
                    AudioVolDown, NumLock, KP_Slash, KP_Asterisk, KP_Minus,
                    KP_7,KP_8,KP_9, KP_4,KP_5,KP_6, KP_Plus, KP_2,KP_3,
-                   KP_0, AudioVolUp, ScrollLock, [0x7821=?], Insert,
+                   KP_0, AudioVolUp, ScrollLock, RGB_MOD (Pause position), Insert,
                    Home, Delete, End, PageUp, PageDown, Up, KP_1, Down,
                    Right, KP_Dot, KP_Enter, NO
-offset 240-250:   0xFFFF ×6 (looks like end-of-layer/padding)
+offset 240-250:   0xFFFF ×6 (first six slots of layer 1)
+offset 252+:      Layer 1 continues with MediaPrevTrack, MediaPlayPause,
+                   MediaNextTrack, Mail, Calculator, etc.
 
 **Update (LATER FIXED, see below):** ~~`QK_MACRO(N)` = `0x7700 +
 N`~~ — this formula turned out to be WRONG, see the "Macro code base
@@ -552,42 +554,21 @@ follows that M1 (`0x7702`) really plays macro slot **0** ("Macro 1" in
 the application), M2 (`0x7703`) — macro slot **1** ("Macro 2"), not 2/3
 as previously believed. Fixed in `core::protocol::macroKeycodeCatalog()`
 and `KeymapViewModel::applyLayerBuffer()`/`keycodeCatalog()`.
-offset 252+:      MediaPrevTrack, MediaPlayPause, MediaNextTrack, Mail,
-                   WwwHome, Calculator, WwwSearch, PrintScreen,
-                   AudioMute, Grave, 1,2,...,9,0, [0x782A=?], [0x7829=?],
-                   Backspace, NO, Tab, [0x7F01=?], [0x7F02=?], [0x7F03=?]
-                   (looks like the start of Layer 1 — same physical positions)
-```
 
-**The buffer was read in full, offset 0–1007 (1008 bytes), in one
-continuous series of requests in 28-byte chunks.** Beyond that,
-`offset=1008` was not read — `1008 = 4 × 252`, which **exactly** matches
-the confirmed `layer_count=4` (see `0x11` above), if 252 bytes = 126
-keycode slots per layer. Observed structure in 252-byte blocks:
+**Layer size confirmed on GMK104.** The wired VIA definition describes an 8 × 15
+matrix. Each layer occupies 240 bytes (120 big-endian keycodes). The four layer
+bases are 0, 240, 480, and 720. The original 1008-byte capture includes an
+additional 48 bytes past the keymap. Runs of `0xFFFF` at the start of some layers
+made the boundaries appear 12 bytes later in the initial interpretation.
 
-| Layer (hypothesis, offset/252) | Byte range | Content character |
-|---|---|---|
-| Layer 0 | 0–251 | A "clean" readable layout (F1-F12, QWERTY, numpad, media keys) at offset 0–239, then an `0xFFFF` block at 240–251 |
-| Layer 1 | 252–503 | Starts with the media row (PrevTrack/PlayPause/NextTrack/Mail/...), looks like an Fn layer with changed top-row positions; an `0xFFFF` block at 480–503 |
-| Layer 2 | 504–755 | Again a "clean" readable layout, almost identical to Layer 0, but with different quantum codes in a few positions (compare `0x7826/0x7825/0x7821` here with `0x7702/0x7703` in Layer 0 at the same physical macro-key positions) |
-| Layer 3 (partial) | 756–1007 | Starts with a continuation of the readable layout (looks like the layer2/3 boundary doesn't fall exactly at 756 — real data is visible at least up to offset~958), then an `0xFFFF` block, and **starting from offset≈980 — solid zeros (`0x0000`/`KC_NO`)** through the end of the buffer (1007) |
+A live read cross-checked the same sequence in all four layers: Scroll Lock at
+relative offset 210 (`0x0047`), Pause at 212, Insert at 214 (`0x0049`), and Home
+at 216 (`0x004A`). On the tested keyboard, the Pause position held `RGB_MOD`
+(`0x7821`) on layer 0 and `KC_PAUSE` (`0x0048`) on layers 1–3.
 
-**Important caveat:** the visible "clean" blocks do not align neatly
-with the 252-byte boundary in every case (e.g., offset 728 continues
-showing a layout starting from F4, not a new table row) — meaning **the
-key-matrix traversal order is not a simple row-by-row scan of the
-visible physical layout**, but is determined by the controller's actual
-matrix wiring (how many rows/columns are physically scanned, including
-unused positions). The exact matrix geometry (number of rows/columns)
-has not been established and is not required for further work — the
-mere fact that the offset↔keycode mapping is stably reproducible and
-**reads/writes predictably** is already sufficient for implementing
-`KeyMapping`. Bottom line: 4 layers × 126 keycode slots confirmed as the
-overall buffer size; the last layer (Layer 3) appears partially or
-fully uninitialized (a factory "not set" value — unlike the macro
-buffer, where the "erased" state is `0xFF`, here it is `0x00`, i.e. a
-different "empty" value for a different buffer — not a contradiction,
-just two different defaults for two different structures).
+Older profiles stored consecutive slices of the same stream in 252-byte
+chunks. Import joins those chunks, takes the first 960 bytes, and then splits
+them every 240 bytes.
 
 This is **not a hypothetical reconstruction** — this is a direct read of
 the device's live memory, fully matching the expected physical layout of

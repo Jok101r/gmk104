@@ -14,7 +14,7 @@ namespace zuoya::ui {
 // support layer/row/col addressing, see PROTOCOL.md, "0x04, 0x05 —
 // NOT implemented by this firmware"). It's a byte offset within the
 // confirmed layout buffer (`id_dynamic_keymap_get/set_buffer`,
-// 252 bytes per layer, 2 bytes per key, big-endian keycode) — the exact
+// 240 bytes per layer, 2 bytes per key, big-endian keycode) — the exact
 // value that can actually be used for reading/writing via
 // core/Protocol/KeyboardProtocol right now.
 //

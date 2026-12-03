@@ -60,6 +60,7 @@ public:
     enum Roles {
         EventTypeRole = Qt::UserRole + 1,
         DescriptionRole,
+        DelayMsRole,
     };
     Q_ENUM(Roles)
 
@@ -84,6 +85,7 @@ public slots:
     void addKeyUp(int code);
     void addKeyTap(int code);
     void addDelay(int ms);
+    void setEventDelay(int row, int ms);
     void addText(const QString& text);
     void removeEvent(int index);
     void clearEvents();

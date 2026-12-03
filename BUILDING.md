@@ -1,6 +1,6 @@
 # Building the project
 
-This document describes building the **Zuoya Keyboard Configurator** on
+This document describes building the **GMK104 Zuoya Configurator** on
 all three target platforms (spec, section 2). Status as of
 **Phase 12**:
 

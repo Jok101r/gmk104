@@ -46,8 +46,8 @@ KeyDefinition key(std::string id, std::string label, float x, float y, float w, 
 //     independently confirmed by decoding a real dump; ScrollLock
 //     (offset 210) — found independently earlier, while investigating RGB
 //     Hotkeys (see PROTOCOL.md) — both match the user's claim,
-//     which mutually confirms them. Pause never showed up in our
-//     dumps — added as offset=std::nullopt. There is also a
+//     which mutually confirms them. Pause is at offset 212: it reports
+//     RGB_MOD on layer 0 and KC_PAUSE on layers 1–3. There is also a
 //     "Mute" key (offset 28, independently confirmed by decoding the
 //     byte) — its correspondence to any specific visible icon key
 //     is not established, shown as a separate position.
@@ -93,7 +93,7 @@ std::vector<KeyDefinition> buildLayout() {
     // visible key in this model yet.
     keys.push_back(key("PRTSC", "PrtSc", 16.0F, 0.0F, 1.0F, 1.0F, row, col++, 26));
     keys.push_back(key("SCRLK", "ScrLk", 17.0F, 0.0F, 1.0F, 1.0F, row, col++, 210));
-    keys.push_back(key("PAUSE", "Pause", 18.0F, 0.0F, 1.0F, 1.0F, row, col++, std::nullopt));
+    keys.push_back(key("PAUSE", "Pause", 18.0F, 0.0F, 1.0F, 1.0F, row, col++, 212));
     // 2 more keys to the left of the screen (confirmed by the user from the photo —
     // they exist on the real device, initially mistaken for
     // indicators/decoration). Purpose unknown — offset not confirmed.

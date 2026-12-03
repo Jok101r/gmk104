@@ -481,6 +481,62 @@
         <source>Connect the keyboard to view and change these settings.</source>
         <translation>Подключите клавиатуру, чтобы просмотреть и изменить эти настройки.</translation>
     </message>
+    <message>
+        <source>Browse effects</source>
+        <translation>Выбрать эффект</translation>
+    </message>
+    <message>
+        <source>Wave</source>
+        <translation>Волна</translation>
+    </message>
+    <message>
+        <source>Color Cloud</source>
+        <translation>Цветное облако</translation>
+    </message>
+    <message>
+        <source>Vortex</source>
+        <translation>Вихрь</translation>
+    </message>
+    <message>
+        <source>Laser</source>
+        <translation>Лазер</translation>
+    </message>
+    <message>
+        <source>Starlight</source>
+        <translation>Звёздное небо</translation>
+    </message>
+    <message>
+        <source>Flowers Open</source>
+        <translation>Раскрывающиеся цветы</translation>
+    </message>
+    <message>
+        <source>Rainbow Wave</source>
+        <translation>Радужная волна</translation>
+    </message>
+    <message>
+        <source>Wave Bar</source>
+        <translation>Бегущая полоса</translation>
+    </message>
+    <message>
+        <source>Meteor</source>
+        <translation>Метеор</translation>
+    </message>
+    <message>
+        <source>Scanner</source>
+        <translation>Сканер</translation>
+    </message>
+    <message>
+        <source>Trigger Color</source>
+        <translation>Цвет при нажатии</translation>
+    </message>
+    <message>
+        <source>Center Spread</source>
+        <translation>Волна из центра</translation>
+    </message>
+    <message>
+        <source>Effect names follow the GMK104 wired VIA definition.</source>
+        <translation>Названия эффектов взяты из файла VIA для проводной GMK104.</translation>
+    </message>
 </context>
 <context>
     <name>zuoya::ui::KeyboardSettingsViewModel</name>
@@ -577,6 +633,10 @@
         <location filename="../../ui/viewmodels/KeymapViewModel.cpp" line="221"/>
         <source>Applied (device RAM only — not saved to onboard memory yet)</source>
         <translation type="unfinished">Применено (только в ОЗУ устройства — во встроенную память ещё не сохранено)</translation>
+    </message>
+    <message>
+        <source>Matrix slot %1</source>
+        <translation>Позиция %1 в матрице</translation>
     </message>
 </context>
 <context>
@@ -739,6 +799,10 @@
         <source>Writing macros to the device is not implemented yet — the exact byte format expected by this firmware&apos;s macro interpreter has not been confirmed (see PROTOCOL.md). Macros created here are stored locally only.</source>
         <translation type="vanished">Запись макросов на устройство пока не реализована — точный формат байт, ожидаемый интерпретатором макросов этой прошивки, не подтверждён (см. PROTOCOL.md). Макросы, созданные здесь, хранятся только локально.</translation>
     </message>
+    <message>
+        <source>Delay (ms)</source>
+        <translation>Задержка (мс)</translation>
+    </message>
 </context>
 <context>
     <name>zuoya::ui::MacrosViewModel</name>
@@ -845,11 +909,6 @@
 </context>
 <context>
     <name>Main</name>
-    <message>
-        <location filename="../qml/Main.qml" line="20"/>
-        <source>Zuoya Keyboard Configurator</source>
-        <translation>Zuoya Keyboard Configurator</translation>
-    </message>
     <message>
         <source>Device</source>
         <translation type="vanished">Устройство</translation>
@@ -1042,6 +1101,10 @@
         <source>Failed to write layer %1: %2</source>
         <translation type="unfinished">Не удалось записать слой %1: %2</translation>
     </message>
+    <message>
+        <source>Profile operations require a keyboard with four layers</source>
+        <translation>Для работы с профилями нужна клавиатура с четырьмя слоями.</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -1123,6 +1186,14 @@
         <source>Hue/Saturation/Brightness +/- functions are matched against QMK&apos;s own source for this keycode range, but only On/Off, Mode, and Speed +/- were independently cross-checked against a real captured keymap from this exact keyboard — see PROTOCOL.md.</source>
         <translation>Функции Hue/Saturation/Brightness +/- сверены с исходным кодом QMK для этого диапазона кодов, но только On/Off, Mode и Speed +/- были независимо перепроверены по реальному захваченному дампу раскладки именно этой клавиатуры — см. PROTOCOL.md.</translation>
     </message>
+    <message>
+        <source>Assigned hotkeys and macros</source>
+        <translation>Назначенные хоткеи и макросы</translation>
+    </message>
+    <message>
+        <source>No RGB hotkeys or macros assigned on this layer.</source>
+        <translation>На этом слое нет назначенных RGB-хоткеев или макросов.</translation>
+    </message>
 </context>
 <context>
     <name>SVColorPicker</name>
@@ -1170,6 +1241,14 @@
         <location filename="../qml/SVColorPicker.qml" line="43"/>
         <source>White</source>
         <translation>Белый</translation>
+    </message>
+    <message>
+        <source>Saturation and value</source>
+        <translation>Насыщенность и яркость</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Оттенок</translation>
     </message>
 </context>
 <context>
@@ -1377,7 +1456,7 @@
     </message>
     <message>
         <source>Lighting</source>
-        <translation type="vanished">Подсветка (RGB)</translation>
+        <translation>Подсветка</translation>
     </message>
     <message>
         <location filename="../qml/Sidebar.qml" line="26"/>
@@ -1430,11 +1509,6 @@
 </context>
 <context>
     <name>StatusBar</name>
-    <message>
-        <location filename="../qml/StatusBar.qml" line="58"/>
-        <source>Zuoya Keyboard Configurator</source>
-        <translation>Zuoya Keyboard Configurator</translation>
-    </message>
     <message>
         <location filename="../qml/StatusBar.qml" line="73"/>
         <source>Disconnect</source>
@@ -1831,6 +1905,45 @@
     <message>
         <source>Device time synced</source>
         <translation type="vanished">Время устройства синхронизировано</translation>
+    </message>
+</context>
+<context>
+    <name>LightingEffectGallery</name>
+    <message>
+        <source>Lighting effects</source>
+        <translation>Эффекты подсветки</translation>
+    </message>
+    <message>
+        <source>All effects</source>
+        <translation>Все эффекты</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Автоматические</translation>
+    </message>
+    <message>
+        <source>On key press</source>
+        <translation>По нажатию</translation>
+    </message>
+    <message>
+        <source>Animate previews</source>
+        <translation>Анимировать превью</translation>
+    </message>
+    <message>
+        <source>Previews are illustrative. Select an effect to apply it.</source>
+        <translation>Превью показывают пример. Выберите эффект, чтобы применить его.</translation>
+    </message>
+    <message>
+        <source>Previews are illustrative. Connect the keyboard to apply an effect.</source>
+        <translation>Превью показывают пример. Подключите клавиатуру, чтобы применить эффект.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Apply effect</source>
+        <translation>Применить эффект</translation>
     </message>
 </context>
 </TS>

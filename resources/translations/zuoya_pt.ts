@@ -477,6 +477,62 @@
         <source>Connect the keyboard to view and change these settings.</source>
         <translation>Conecte o teclado para ver e alterar essas configurações.</translation>
     </message>
+    <message>
+        <source>Browse effects</source>
+        <translation>Explorar efeitos</translation>
+    </message>
+    <message>
+        <source>Wave</source>
+        <translation>Onda</translation>
+    </message>
+    <message>
+        <source>Color Cloud</source>
+        <translation>Nuvem de cores</translation>
+    </message>
+    <message>
+        <source>Vortex</source>
+        <translation>Vórtice</translation>
+    </message>
+    <message>
+        <source>Laser</source>
+        <translation>Laser</translation>
+    </message>
+    <message>
+        <source>Starlight</source>
+        <translation>Luz estelar</translation>
+    </message>
+    <message>
+        <source>Flowers Open</source>
+        <translation>Desabrochar</translation>
+    </message>
+    <message>
+        <source>Rainbow Wave</source>
+        <translation>Onda arco-íris</translation>
+    </message>
+    <message>
+        <source>Wave Bar</source>
+        <translation>Faixa em movimento</translation>
+    </message>
+    <message>
+        <source>Meteor</source>
+        <translation>Meteoro</translation>
+    </message>
+    <message>
+        <source>Scanner</source>
+        <translation>Varredura</translation>
+    </message>
+    <message>
+        <source>Trigger Color</source>
+        <translation>Cor ao pressionar</translation>
+    </message>
+    <message>
+        <source>Center Spread</source>
+        <translation>Expansão a partir do centro</translation>
+    </message>
+    <message>
+        <source>Effect names follow the GMK104 wired VIA definition.</source>
+        <translation>Os nomes vêm do arquivo VIA da GMK104 com fio.</translation>
+    </message>
 </context>
 <context>
     <name>zuoya::ui::KeyboardSettingsViewModel</name>
@@ -573,6 +629,10 @@
         <location filename="../../ui/viewmodels/KeymapViewModel.cpp" line="221"/>
         <source>Applied (device RAM only — not saved to onboard memory yet)</source>
         <translation type="unfinished">Aplicado (somente RAM do dispositivo — ainda não salvo na memória interna)</translation>
+    </message>
+    <message>
+        <source>Matrix slot %1</source>
+        <translation>Posição %1 da matriz</translation>
     </message>
 </context>
 <context>
@@ -735,6 +795,10 @@
         <source>Writing macros to the device is not implemented yet — the exact byte format expected by this firmware&apos;s macro interpreter has not been confirmed (see PROTOCOL.md). Macros created here are stored locally only.</source>
         <translation type="vanished">Gravar macros no dispositivo ainda não está implementado — o formato exato de bytes esperado pelo interpretador de macros deste firmware não foi confirmado (veja PROTOCOL.md). As macros criadas aqui são armazenadas apenas localmente.</translation>
     </message>
+    <message>
+        <source>Delay (ms)</source>
+        <translation>Atraso (ms)</translation>
+    </message>
 </context>
 <context>
     <name>zuoya::ui::MacrosViewModel</name>
@@ -841,11 +905,6 @@
 </context>
 <context>
     <name>Main</name>
-    <message>
-        <location filename="../qml/Main.qml" line="20"/>
-        <source>Zuoya Keyboard Configurator</source>
-        <translation>Zuoya Keyboard Configurator</translation>
-    </message>
     <message>
         <source>Device</source>
         <translation type="vanished">Dispositivo</translation>
@@ -1030,6 +1089,10 @@
         <source>Failed to write layer %1: %2</source>
         <translation type="unfinished">Falha ao gravar a camada %1: %2</translation>
     </message>
+    <message>
+        <source>Profile operations require a keyboard with four layers</source>
+        <translation>As operações de perfil exigem um teclado com quatro camadas.</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -1111,6 +1174,14 @@
         <source>Hue/Saturation/Brightness +/- functions are matched against QMK&apos;s own source for this keycode range, but only On/Off, Mode, and Speed +/- were independently cross-checked against a real captured keymap from this exact keyboard — see PROTOCOL.md.</source>
         <translation>As funções de Matiz/Saturação/Brilho +/- correspondem ao código-fonte do QMK para este intervalo de códigos, mas apenas Ligar/Desligar, Modo e Velocidade +/- foram verificadas de forma independente com um mapa de teclas real capturado deste teclado específico — veja PROTOCOL.md.</translation>
     </message>
+    <message>
+        <source>Assigned hotkeys and macros</source>
+        <translation>Atalhos e macros atribuídos</translation>
+    </message>
+    <message>
+        <source>No RGB hotkeys or macros assigned on this layer.</source>
+        <translation>Não há atalhos RGB nem macros atribuídos nesta camada.</translation>
+    </message>
 </context>
 <context>
     <name>SVColorPicker</name>
@@ -1158,6 +1229,14 @@
         <location filename="../qml/SVColorPicker.qml" line="43"/>
         <source>White</source>
         <translation>Branco</translation>
+    </message>
+    <message>
+        <source>Saturation and value</source>
+        <translation>Saturação e brilho</translation>
+    </message>
+    <message>
+        <source>Hue</source>
+        <translation>Matiz</translation>
     </message>
 </context>
 <context>
@@ -1361,7 +1440,7 @@
     </message>
     <message>
         <source>Lighting</source>
-        <translation type="vanished">Iluminação RGB</translation>
+        <translation>Iluminação</translation>
     </message>
     <message>
         <location filename="../qml/Sidebar.qml" line="26"/>
@@ -1414,11 +1493,6 @@
 </context>
 <context>
     <name>StatusBar</name>
-    <message>
-        <location filename="../qml/StatusBar.qml" line="58"/>
-        <source>Zuoya Keyboard Configurator</source>
-        <translation>Zuoya Keyboard Configurator</translation>
-    </message>
     <message>
         <location filename="../qml/StatusBar.qml" line="73"/>
         <source>Disconnect</source>
@@ -1811,6 +1885,45 @@
     <message>
         <source>Device time synced</source>
         <translation type="vanished">Hora do dispositivo sincronizada</translation>
+    </message>
+</context>
+<context>
+    <name>LightingEffectGallery</name>
+    <message>
+        <source>Lighting effects</source>
+        <translation>Efeitos de iluminação</translation>
+    </message>
+    <message>
+        <source>All effects</source>
+        <translation>Todos os efeitos</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>Automáticos</translation>
+    </message>
+    <message>
+        <source>On key press</source>
+        <translation>Ao pressionar</translation>
+    </message>
+    <message>
+        <source>Animate previews</source>
+        <translation>Animar as prévias</translation>
+    </message>
+    <message>
+        <source>Previews are illustrative. Select an effect to apply it.</source>
+        <translation>As prévias são ilustrativas. Selecione um efeito para aplicá-lo.</translation>
+    </message>
+    <message>
+        <source>Previews are illustrative. Connect the keyboard to apply an effect.</source>
+        <translation>As prévias são ilustrativas. Conecte o teclado para aplicar um efeito.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fechar</translation>
+    </message>
+    <message>
+        <source>Apply effect</source>
+        <translation>Aplicar efeito</translation>
     </message>
 </context>
 </TS>

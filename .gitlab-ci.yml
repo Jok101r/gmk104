@@ -1,4 +1,4 @@
-# .gitlab-ci.yml — Zuoya Keyboard Configurator
+# .gitlab-ci.yml — GMK104 Zuoya Configurator
 #
 # Two independent scenarios:
 #   1. test:linux — on every push/MR (except tag pipelines), a quick
@@ -119,7 +119,7 @@ release-build:macos:
     - VERSION="${CI_COMMIT_TAG#v}"
     - $(brew --prefix qt@6)/bin/macdeployqt build/app/zuoya-configurator.app -qmldir=resources/qml
     - mkdir dmg-root
-    - cp -R build/app/zuoya-configurator.app "dmg-root/Zuoya Keyboard Configurator.app"
+    - cp -R build/app/zuoya-configurator.app "dmg-root/GMK104 Zuoya Configurator.app"
     # Ad-hoc signature (no Apple Developer ID, no notarization — see
     # installer/README.md): free, doesn't remove Gatekeeper's warning
     # entirely, but turns the harsher "... is damaged and can't be
@@ -128,10 +128,10 @@ release-build:macos:
     # Open does fix) for a fully unsigned build downloaded via a
     # browser. --deep re-signs the Qt frameworks/plugins macdeployqt
     # just bundled inside the .app, not just the outer wrapper.
-    - codesign --force --deep --sign - "dmg-root/Zuoya Keyboard Configurator.app"
-    - codesign --verify --deep --strict --verbose=2 "dmg-root/Zuoya Keyboard Configurator.app"
+    - codesign --force --deep --sign - "dmg-root/GMK104 Zuoya Configurator.app"
+    - codesign --verify --deep --strict --verbose=2 "dmg-root/GMK104 Zuoya Configurator.app"
     - ln -s /Applications dmg-root/Applications
-    - hdiutil create -volname "Zuoya Keyboard Configurator" -srcfolder dmg-root
+    - hdiutil create -volname "GMK104 Zuoya Configurator" -srcfolder dmg-root
         -ov -format UDZO "zuoya-configurator-${VERSION}-macos.dmg"
   artifacts:
     paths:
@@ -224,7 +224,7 @@ release-build:linux:
       cat > AppDir/usr/share/applications/zuoya-configurator.desktop << 'EOF'
       [Desktop Entry]
       Type=Application
-      Name=Zuoya Keyboard Configurator
+      Name=GMK104 Zuoya Configurator
       Exec=zuoya-configurator
       Icon=zuoya-configurator
       Categories=Utility;
@@ -235,7 +235,7 @@ release-build:linux:
     - export APPIMAGE_EXTRACT_AND_RUN=1
     - export QML_SOURCES_PATHS="$(pwd)/resources/qml"
     - ./linuxdeploy --appdir AppDir --plugin qt --output appimage
-    - mv Zuoya*.AppImage "zuoya-configurator-${VERSION}-linux-x86_64.AppImage"
+    - mv GMK104*.AppImage "zuoya-configurator-${VERSION}-linux-x86_64.AppImage"
   artifacts:
     paths:
       - "*.AppImage"
@@ -283,7 +283,7 @@ release:
     - echo "Publishing release $CI_COMMIT_TAG"
   release:
     tag_name: "$CI_COMMIT_TAG"
-    name: "Zuoya Keyboard Configurator $CI_COMMIT_TAG"
+    name: "GMK104 Zuoya Configurator $CI_COMMIT_TAG"
     description: |
       Installers for all three platforms are built from the same code.
       On macOS the keyboard is genuinely detected and configured (the

@@ -14,6 +14,8 @@
 namespace zuoya::core {
 
 namespace {
+const Error kScreenChannelUnavailable{ErrorCode::DeviceNotOpen, "Screen channel is not connected"};
+
 // CommandQueue itself does not know the protocol semantics (see CommandQueue.h), but
 // the rule "the response's first byte echoes the request's first byte, except for the error
 // envelope" is known by DeviceManager (the same rule as in
@@ -89,12 +91,7 @@ DeviceManager::DeviceManager(std::shared_ptr<IDeviceDiscovery> discovery,
       transportFactory_(std::move(transportFactory)),
       logger_(std::move(logger)) {}
 
-DeviceManager::~DeviceManager() {
-    if (connectThread_.joinable()) {
-        connectThread_.join();
-    }
-    disconnect();
-}
+DeviceManager::~DeviceManager() { disconnect(); }
 
 DeviceFilter DeviceManager::confirmedZuoyaGmk104Filter() {
     DeviceFilter filter;
@@ -163,60 +160,51 @@ void DeviceManager::connect(DeviceFilter filter, std::function<void(Result<void>
 }
 
 void DeviceManager::disconnect() {
-    if (commandQueue_) {
-        commandQueue_->stop();
-        commandQueue_.reset();
+    if (connectThread_.joinable() && connectThread_.get_id() != std::this_thread::get_id()) {
+        connectThread_.join();
     }
-    if (screenCommandQueue_) {
-        screenCommandQueue_->stop();
-        screenCommandQueue_.reset();
-    }
-    // IMPORTANT: join all screen-worker threads BEFORE closing screenTransport_
-    // below — otherwise a thread still executing sendScreenBlocking() (inside
-    // which a raw `this` is captured) could access already-destroyed
-    // DeviceManager state.
-    joinScreenWorkers();
+    closeDevice();
+    setState(DeviceState::Disconnected);
+}
+
+void DeviceManager::closeDevice() {
+    std::shared_ptr<CommandQueue> commandQueue;
+    std::shared_ptr<CommandQueue> screenQueue;
+    std::shared_ptr<IKeyboardTransport> transport;
+    std::shared_ptr<IKeyboardTransport> screenTransport;
+    std::vector<std::thread> screenThreads;
     {
         std::lock_guard lock(mutex_);
-        if (transport_ && transport_->isOpen()) {
-            transport_->close();
-        }
-        transport_.reset();
-        if (screenTransport_ && screenTransport_->isOpen()) {
-            screenTransport_->close();
-        }
-        screenTransport_.reset();
+        commandQueue = std::move(commandQueue_);
+        screenQueue = std::move(screenCommandQueue_);
+        transport = std::move(transport_);
+        screenTransport = std::move(screenTransport_);
+        screenThreads.swap(screenThreads_);
         currentDevice_.reset();
         capabilities_ = DeviceCapabilities{};
     }
-    setState(DeviceState::Disconnected);
+    // Stop both queues before joining screen workers waiting for replies.
+    if (screenQueue) {
+        screenQueue->stop();
+    }
+    if (commandQueue) {
+        commandQueue->stop();
+    }
+    for (auto& worker : screenThreads) {
+        worker.join();
+    }
+    if (transport && transport->isOpen()) {
+        transport->close();
+    }
+    if (screenTransport && screenTransport->isOpen()) {
+        screenTransport->close();
+    }
 }
 
 void DeviceManager::runConnectSequence(DeviceFilter filter,
                                         std::function<void(Result<void>)> onComplete) {
-    // Guarantee a clean start, even if a previous connect() attempt
-    // failed midway and left the transport/queue open.
-    if (commandQueue_) {
-        commandQueue_->stop();
-        commandQueue_.reset();
-    }
-    if (screenCommandQueue_) {
-        screenCommandQueue_->stop();
-        screenCommandQueue_.reset();
-    }
-    joinScreenWorkers();
-    {
-        std::lock_guard lock(mutex_);
-        if (transport_ && transport_->isOpen()) {
-            transport_->close();
-        }
-        transport_.reset();
-        if (screenTransport_ && screenTransport_->isOpen()) {
-            screenTransport_->close();
-        }
-        screenTransport_.reset();
-        currentDevice_.reset();
-    }
+    // A previous connection attempt may have left queues or transports open.
+    closeDevice();
 
     setState(DeviceState::Discovering);
     auto listResult = discovery_->listDevices();
@@ -245,7 +233,7 @@ void DeviceManager::runConnectSequence(DeviceFilter filter,
     const DeviceInfo deviceInfo = *found;
 
     setState(DeviceState::Connecting);
-    auto transport = transportFactory_();
+    std::shared_ptr<IKeyboardTransport> transport = transportFactory_();
     auto openResult = transport->open(deviceInfo);
     if (openResult.hasError()) {
         setState(DeviceState::Error);
@@ -255,24 +243,21 @@ void DeviceManager::runConnectSequence(DeviceFilter filter,
         return;
     }
 
+    auto queue = std::make_shared<CommandQueue>(transport, logger_);
+    queue->start();
     {
         std::lock_guard lock(mutex_);
-        transport_ = std::shared_ptr<IKeyboardTransport>(std::move(transport));
+        transport_ = std::move(transport);
+        commandQueue_ = queue;
         currentDevice_ = deviceInfo;
     }
     setState(DeviceState::Connected);
-
-    commandQueue_ = std::make_shared<CommandQueue>(transport_, logger_);
-    commandQueue_->start();
-
     setState(DeviceState::Synchronizing);
 
     // A sync "heartbeat": two confirmed read-only commands.
-    // Their specific values do not matter here — what matters is that the device
-    // responds sensibly (not an error envelope, not a timeout) on the command
-    // channel we just opened.
+    // Confirm the command channel responds and read the number of keymap layers.
     auto versionResult =
-        sendBlocking(protocol::encodeGetProtocolVersion(), std::chrono::milliseconds(800), 2);
+        sendBlocking(*queue, protocol::encodeGetProtocolVersion(), std::chrono::milliseconds(800), 2);
     if (versionResult.hasError()) {
         setState(DeviceState::Error);
         if (onComplete) {
@@ -282,11 +267,15 @@ void DeviceManager::runConnectSequence(DeviceFilter filter,
     }
 
     auto layerResult =
-        sendBlocking(protocol::encodeGetLayerCount(), std::chrono::milliseconds(800), 2);
-    if (layerResult.hasError()) {
+        sendBlocking(*queue, protocol::encodeGetLayerCount(), std::chrono::milliseconds(800), 2);
+    auto layerCount = layerResult.hasError() ? Result<uint8_t>{layerResult.error()}
+                                             : protocol::decodeLayerCount(layerResult.value());
+    if (layerCount.hasError() || layerCount.value() == 0) {
         setState(DeviceState::Error);
         if (onComplete) {
-            onComplete(layerResult.error());
+            onComplete(layerCount.hasError()
+                           ? layerCount.error()
+                           : Error{ErrorCode::InvalidResponse, "Device reported zero keymap layers"});
         }
         return;
     }
@@ -294,6 +283,8 @@ void DeviceManager::runConnectSequence(DeviceFilter filter,
     {
         std::lock_guard lock(mutex_);
         capabilities_ = DeviceCapabilities::forConfirmedZuoyaGmk104();
+        capabilities_.layerCount = layerCount.value();
+        capabilities_.multipleLayers = layerCount.value() > 1;
     }
 
     // Best-effort: the absence/failure of the screen channel must not block the
@@ -307,9 +298,10 @@ void DeviceManager::runConnectSequence(DeviceFilter filter,
     }
 }
 
-Result<std::vector<uint8_t>> DeviceManager::sendBlocking(std::vector<uint8_t> payload,
-                                                          std::chrono::milliseconds timeout,
-                                                          int retryCount) {
+Result<std::vector<uint8_t>> DeviceManager::sendBlocking(CommandQueue& queue,
+                                                         std::vector<uint8_t> payload,
+                                                         std::chrono::milliseconds timeout,
+                                                         int retryCount) {
     std::promise<Result<std::vector<uint8_t>>> promise;
     auto future = promise.get_future();
 
@@ -321,7 +313,7 @@ Result<std::vector<uint8_t>> DeviceManager::sendBlocking(std::vector<uint8_t> pa
     command.callback = [&promise](Result<std::vector<uint8_t>> result) {
         promise.set_value(std::move(result));
     };
-    commandQueue_->enqueue(std::move(command));
+    queue.enqueue(std::move(command));
 
     return future.get();
 }
@@ -410,18 +402,23 @@ void DeviceManager::getLayerCount(std::function<void(Result<uint8_t>)> callback)
     queue->enqueue(std::move(command));
 }
 
+Result<std::shared_ptr<CommandQueue>> DeviceManager::keymapQueue(uint8_t layer) const {
+    std::lock_guard lock(mutex_);
+    if (state_ != DeviceState::Ready || !commandQueue_) {
+        return Error{ErrorCode::DeviceNotOpen, "Device is not Ready"};
+    }
+    if (layer >= capabilities_.layerCount) {
+        return Error{ErrorCode::MalformedPacket, "Invalid keymap layer"};
+    }
+    return commandQueue_;
+}
+
 void DeviceManager::readKeymapLayer(uint8_t layer,
                                      std::function<void(Result<std::vector<uint8_t>>)> callback) {
-    std::shared_ptr<CommandQueue> queue;
-    {
-        std::lock_guard lock(mutex_);
-        if (state_ != DeviceState::Ready || !commandQueue_) {
-            if (callback) {
-                callback(Error{ErrorCode::DeviceNotOpen, "Device is not Ready"});
-            }
-            return;
-        }
-        queue = commandQueue_;
+    auto queue = keymapQueue(layer);
+    if (queue.hasError()) {
+        if (callback) callback(queue.error());
+        return;
     }
 
     const auto chunk = static_cast<uint16_t>(protocol::kMaxBufferChunk);
@@ -482,25 +479,19 @@ void DeviceManager::readKeymapLayer(uint8_t layer,
                 }
             }
         };
-        queue->enqueue(std::move(command));
+        queue.value()->enqueue(std::move(command));
     }
 }
 
 void DeviceManager::writeKeymapEntry(uint8_t layer, uint16_t offsetWithinLayer, uint16_t keycode,
                                       std::function<void(Result<void>)> callback) {
-    std::shared_ptr<CommandQueue> queue;
-    {
-        std::lock_guard lock(mutex_);
-        if (state_ != DeviceState::Ready || !commandQueue_) {
-            if (callback) {
-                callback(Error{ErrorCode::DeviceNotOpen, "Device is not Ready"});
-            }
-            return;
-        }
-        queue = commandQueue_;
+    auto queue = keymapQueue(layer);
+    if (queue.hasError()) {
+        if (callback) callback(queue.error());
+        return;
     }
 
-    if (offsetWithinLayer + 2 > kLayerStrideBytes) {
+    if (offsetWithinLayer % 2 != 0 || offsetWithinLayer + 2 > kLayerStrideBytes) {
         if (callback) {
             callback(Error{ErrorCode::MalformedPacket, "offsetWithinLayer out of layer bounds"});
         }
@@ -537,19 +528,15 @@ void DeviceManager::writeKeymapEntry(uint8_t layer, uint16_t offsetWithinLayer, 
             callback(Result<void>{});
         }
     };
-    queue->enqueue(std::move(command));
+    queue.value()->enqueue(std::move(command));
 }
 
 void DeviceManager::writeKeymapLayer(uint8_t layer, std::vector<uint8_t> buffer,
                                       std::function<void(Result<void>)> callback) {
-    std::shared_ptr<CommandQueue> queue;
-    {
-        std::lock_guard lock(mutex_);
-        if (state_ != DeviceState::Ready || !commandQueue_) {
-            if (callback) callback(Error{ErrorCode::DeviceNotOpen, "Device is not Ready"});
-            return;
-        }
-        queue = commandQueue_;
+    auto queue = keymapQueue(layer);
+    if (queue.hasError()) {
+        if (callback) callback(queue.error());
+        return;
     }
 
     if (buffer.size() != kLayerStrideBytes) {
@@ -609,7 +596,7 @@ void DeviceManager::writeKeymapLayer(uint8_t layer, std::vector<uint8_t> buffer,
                 }
             }
         };
-        queue->enqueue(std::move(command));
+        queue.value()->enqueue(std::move(command));
     }
 }
 
@@ -1154,27 +1141,13 @@ void DeviceManager::tryConnectScreenChannel(const std::vector<DeviceInfo>& disco
     }
 }
 
-void DeviceManager::spawnScreenWorker(std::function<void()> task) {
-    // We do not try to clean up finished threads on the fly (there is no
-    // portable non-blocking way to know "this thread already finished" without
-    // join()) — the vector accumulates for the duration of one Ready session and
-    // is fully drained in joinScreenWorkers() on disconnect().
-    // For this application's usage patterns (not thousands of calls per
-    // second), this is a deliberately acceptable tradeoff.
-    std::lock_guard lock(screenThreadsMutex_);
+bool DeviceManager::spawnScreenWorker(std::function<void()> task) {
+    std::lock_guard lock(mutex_);
+    if (!screenCommandQueue_) {
+        return false;
+    }
     screenThreads_.emplace_back(std::move(task));
-}
-
-void DeviceManager::joinScreenWorkers() {
-    std::vector<std::thread> threads;
-    {
-        std::lock_guard lock(screenThreadsMutex_);
-        threads = std::move(screenThreads_);
-        screenThreads_.clear();
-    }
-    for (auto& t : threads) {
-        if (t.joinable()) t.join();
-    }
+    return true;
 }
 
 bool DeviceManager::screenChannelAvailable() const {
@@ -1189,7 +1162,7 @@ Result<std::vector<uint8_t>> DeviceManager::sendScreenBlocking(std::vector<uint8
     {
         std::lock_guard lock(mutex_);
         if (!screenCommandQueue_) {
-            return Error{ErrorCode::DeviceNotOpen, "Screen channel is not connected"};
+            return kScreenChannelUnavailable;
         }
         queue = screenCommandQueue_;
     }
@@ -1332,22 +1305,28 @@ Result<void> writeScreenConfigForUploadBlocking(
 } // namespace
 
 void DeviceManager::readScreenConfig(std::function<void(Result<protocol::ScreenConfig>)> callback) {
-    spawnScreenWorker([this, callback]() {
+    auto task = [this, callback]() {
         auto send = [this](std::vector<uint8_t> payload, std::chrono::milliseconds timeout,
                             int retries) { return sendScreenBlocking(std::move(payload), timeout, retries); };
         auto result = loadScreenConfigBlocking(send);
         if (callback) callback(result);
-    });
+    };
+    if (!spawnScreenWorker(std::move(task)) && callback) {
+        callback(kScreenChannelUnavailable);
+    }
 }
 
 void DeviceManager::writeScreenConfig(protocol::ScreenConfig config,
                                        std::function<void(Result<void>)> callback) {
-    spawnScreenWorker([this, config = std::move(config), callback]() {
+    auto task = [this, config = std::move(config), callback]() {
         auto send = [this](std::vector<uint8_t> payload, std::chrono::milliseconds timeout,
                             int retries) { return sendScreenBlocking(std::move(payload), timeout, retries); };
         auto result = writeScreenConfigBlocking(config, send);
         if (callback) callback(result);
-    });
+    };
+    if (!spawnScreenWorker(std::move(task)) && callback) {
+        callback(kScreenChannelUnavailable);
+    }
 }
 
 void DeviceManager::readModifyWriteScreenConfig(
@@ -1437,7 +1416,7 @@ void DeviceManager::uploadImage(std::vector<std::vector<uint8_t>> slot0Frames,
         config.setShowImage(showImage);
         config.setFrameDurationMs(frameDurationMs);
 
-        spawnScreenWorker([this, slot0, slot1, callback, config = std::move(config)]() {
+        auto task = [this, slot0, slot1, callback, config = std::move(config)]() {
             auto send = [this](std::vector<uint8_t> payload, std::chrono::milliseconds timeout,
                                 int retries) {
                 return sendScreenBlocking(std::move(payload), timeout, retries);
@@ -1505,7 +1484,10 @@ void DeviceManager::uploadImage(std::vector<std::vector<uint8_t>> slot0Frames,
                 callback(commitResult.hasError() ? Result<void>{commitResult.error()}
                                                    : Result<void>{});
             }
-        });
+        };
+        if (!spawnScreenWorker(std::move(task)) && callback) {
+            callback(kScreenChannelUnavailable);
+        }
     });
 }
 

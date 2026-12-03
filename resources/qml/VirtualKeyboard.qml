@@ -24,6 +24,13 @@ Item {
     // Phase 6) rather than the key's physical label. Dashboard uses false
     // (just a diagram), KeyMappingPage uses true (what's actually assigned).
     property bool showBindings: false
+    property bool compactLabels: false
+
+    readonly property var shortLabels: ({
+        "PRTSC": "Prt", "SCRLK": "Scr", "PAUSE": "Pau", "BACKSPACE": "⌫",
+        "CAPS": "Caps", "CAPSLOCK": "Caps", "NUMLOCK": "Num", "PAGEUP": "Pg↑",
+        "PAGEDOWN": "Pg↓", "KP_ENTER": "↵", "SCREENBTN1": "", "SCREENBTN2": ""
+    })
 
     // Layout dimensions in units (ANSI TKL + numpad, see ui/models/
     // KeyboardLayout.h) — exposed as named properties so the caller can
@@ -59,7 +66,7 @@ Item {
         Text {
             anchors.centerIn: parent
             text: qsTr("Screen")
-            color: "#4a9eff"
+            color: root.theme.accent
             font.pixelSize: Math.min(11, root.unitSize * 0.3)
         }
     }
@@ -123,9 +130,12 @@ Item {
                 anchors.centerIn: parent
                 text: (root.showBindings && keyDelegate.bindingLabel.length > 0)
                     ? keyDelegate.bindingLabel
-                    : keyDelegate.label
+                    : root.compactLabels && keyDelegate.keyId in root.shortLabels
+                      ? root.shortLabels[keyDelegate.keyId] : keyDelegate.label
                 color: root.theme.textPrimary
-                font.pixelSize: root.theme.fontSizeSmall
+                font.pixelSize: Math.max(7, Math.min(root.theme.fontSizeSmall, root.unitSize * 0.53))
+                fontSizeMode: root.compactLabels ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 6
                 elide: Text.ElideRight
                 width: parent.width - 4
                 horizontalAlignment: Text.AlignHCenter

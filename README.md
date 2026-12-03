@@ -1,4 +1,4 @@
-# Zuoya Keyboard Configurator
+# GMK104 Zuoya Configurator
 
 Desktop application for configuring the **Zuoya GMK104** mechanical
 keyboard — RGB lighting, key/layer remapping, macros, the built-in

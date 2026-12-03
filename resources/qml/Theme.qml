@@ -18,11 +18,11 @@ QtObject {
 
     property bool dark: true
 
-    readonly property color background: dark ? "#14161a" : "#f5f6f8"
-    readonly property color surface: dark ? "#1c1f26" : "#ffffff"
-    readonly property color surfaceAlt: dark ? "#232730" : "#eef0f3"
-    readonly property color sidebarBackground: dark ? "#101318" : "#e9ebef"
-    readonly property color border: dark ? "#2a2e37" : "#dde1e6"
+    readonly property color background: dark ? "#10161e" : "#f3f6fa"
+    readonly property color surface: dark ? "#18212c" : "#ffffff"
+    readonly property color surfaceAlt: dark ? "#1e2a38" : "#edf2f8"
+    readonly property color sidebarBackground: dark ? "#121b26" : "#eaf0f8"
+    readonly property color border: dark ? "#2b3a4b" : "#d7e0ec"
 
     // Separate from border/surfaceAlt (those are deliberately muted — a
     // thin card border, a barely-visible background) — the body/track/
@@ -32,22 +32,23 @@ QtObject {
     // ("everything's black" — a user complaint after switching to the
     // "Basic" style, which, unlike the native style, actually paints
     // controls from this palette instead of the system theme).
-    readonly property color controlSurface: dark ? "#343a45" : "#e2e5ea"
-    readonly property color controlBorder: dark ? "#4a5160" : "#b9c0c9"
+    readonly property color controlSurface: dark ? "#273647" : "#e4ecf7"
+    readonly property color controlBorder: dark ? "#456078" : "#a8bad2"
 
-    readonly property color textPrimary: dark ? "#e7e9ec" : "#1b1e24"
-    readonly property color textSecondary: dark ? "#9aa1ab" : "#5f6672"
-    readonly property color textDisabled: dark ? "#565c66" : "#a7acb5"
+    readonly property color textPrimary: dark ? "#eef3fc" : "#14263d"
+    readonly property color textSecondary: dark ? "#afbed1" : "#4f6178"
+    readonly property color textDisabled: dark ? "#8191a6" : "#68798f"
 
-    readonly property color accent: "#5b8cff"
-    readonly property color accentMuted: dark ? "#26314d" : "#dbe6ff"
+    readonly property color accent: dark ? "#a5c5ff" : "#234caa"
+    readonly property color accentAction: dark ? "#3461dc" : "#244fc9"
+    readonly property color accentMuted: dark ? "#233957" : "#dce8ff"
 
-    readonly property color success: "#3ecf8e"
-    readonly property color warning: "#f5a524"
-    readonly property color danger: "#f5576b"
+    readonly property color success: dark ? "#59d9a4" : "#067447"
+    readonly property color warning: dark ? "#ffc16b" : "#854600"
+    readonly property color danger: dark ? "#ff8c9b" : "#ac2540"
 
-    readonly property int radiusSmall: 6
-    readonly property int radiusMedium: 10
+    readonly property int radiusSmall: 8
+    readonly property int radiusMedium: 14
     readonly property int spacingSmall: 6
     readonly property int spacingMedium: 12
     readonly property int spacingLarge: 20
@@ -55,6 +56,6 @@ QtObject {
     readonly property int fontSizeSmall: 12
     readonly property int fontSizeBase: 13
     readonly property int fontSizeMedium: 15
-    readonly property int fontSizeLarge: 20
+    readonly property int fontSizeLarge: 23
     readonly property string fontFamily: "-apple-system, Helvetica Neue, Segoe UI, sans-serif"
 }

@@ -2,25 +2,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// ---------------------------------------------------------------------------
-// Sidebar — application navigation (spec, section 13).
-//
-// Items that require a connected device are visually muted while
-// deviceViewModel.isReady == false. All sections in the list below are
-// real, working pages (the "Device"/"Diagnostics" placeholders have been
-// removed — see the comment on items below).
-// ---------------------------------------------------------------------------
 Rectangle {
     id: root
 
     required property var theme
     required property var deviceViewModel
     property string currentPage: "dashboard"
-    // Not "appVersion" — that's the name of the global context property
-    // (Application.cpp), and a local property with the same name here
-    // would make "appVersion: appVersion" in Main.qml a self-reference to
-    // itself instead of to the context property (a property from an
-    // object literal shadows the context in its own bindings).
     property string versionLabel: ""
 
     signal pageSelected(string page)
@@ -29,87 +16,147 @@ Rectangle {
 
     readonly property var items: [
         { page: "dashboard", label: qsTr("Dashboard"), requiresDevice: false },
-        { page: "keyboard", label: qsTr("Keyboard Lighting"), requiresDevice: true },
-        // "lighting" (RGB Matrix per-key) is deliberately hidden from
-        // navigation at the user's request — with his specific switches
-        // (bottom south-facing LED + opaque keycaps with no shine-through)
-        // the effect is barely visible physically. The functionality/
-        // page/ViewModel have NOT been removed — only taken out of the
-        // list below, easy to bring back with one line if the switches/
-        // keycaps change.
+        { page: "keyboard", label: qsTr("Lighting"), requiresDevice: true },
         { page: "keymapping", label: qsTr("Key Mapping"), requiresDevice: true },
         { page: "rgbHotkeys", label: qsTr("RGB Hotkeys"), requiresDevice: true },
         { page: "macros", label: qsTr("Macros"), requiresDevice: true },
         { page: "screen", label: qsTr("Screen"), requiresDevice: true },
         { page: "profiles", label: qsTr("Profiles"), requiresDevice: true },
-        { page: "settings", label: qsTr("Settings"), requiresDevice: false },
-        // "device" and "diagnostics" have been removed from navigation at
-        // the user's request — both were empty placeholders (PlaceholderPage,
-        // with no real ViewModel/functionality), unlike "lighting" above,
-        // so they've been removed from Main.qml entirely rather than just
-        // hidden.
     ]
+
+    Rectangle {
+        anchors.right: parent.right
+        height: parent.height
+        width: 1
+        color: root.theme.border
+    }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.topMargin: theme.spacingLarge
-        anchors.bottomMargin: theme.spacingLarge
-        spacing: 2
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        anchors.topMargin: 20
+        anchors.bottomMargin: 18
+        spacing: 4
 
-        Text {
-            Layout.leftMargin: theme.spacingLarge
-            Layout.bottomMargin: theme.spacingMedium
-            text: qsTr("Zuoya GMK104")
-            color: theme.textPrimary
-            font.pixelSize: theme.fontSizeMedium
-            font.bold: true
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 6
+            Layout.bottomMargin: 18
+            spacing: 11
+
+            Rectangle {
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
+                radius: 10
+                color: root.theme.accentMuted
+
+                NavigationIcon {
+                    anchors.centerIn: parent
+                    kind: "device"
+                    ink: root.theme.accent
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                Label {
+                    text: "GMK104"
+                    color: root.theme.textPrimary
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                }
+                Label {
+                    text: "Zuoya Configurator"
+                    color: root.theme.textSecondary
+                    font.pixelSize: root.theme.fontSizeSmall
+                }
+            }
         }
 
         Repeater {
             model: root.items
-
-            delegate: ItemDelegate {
+            delegate: NavigationRow {
                 required property var modelData
-
-                Layout.fillWidth: true
-                Layout.preferredHeight: 36
-                Layout.leftMargin: theme.spacingSmall
-                Layout.rightMargin: theme.spacingSmall
-
+                page: modelData.page
+                text: modelData.label
                 enabled: !modelData.requiresDevice || root.deviceViewModel.isReady
-                opacity: enabled ? 1.0 : 0.4
-
-                background: Rectangle {
-                    radius: theme.radiusSmall
-                    color: root.currentPage === modelData.page
-                        ? theme.accentMuted
-                        : (parent.hovered ? theme.surfaceAlt : "transparent")
-                }
-
-                contentItem: Text {
-                    text: modelData.label
-                    color: root.currentPage === modelData.page ? theme.accent : theme.textPrimary
-                    font.pixelSize: theme.fontSizeBase
-                    verticalAlignment: Text.AlignVCenter
-                    leftPadding: theme.spacingMedium
-                }
-
-                onClicked: root.pageSelected(modelData.page)
             }
         }
 
-        Item { Layout.fillHeight: true } // spacer pushing content down
+        Item { Layout.fillHeight: true }
 
-        // Version number — just "v" + a number (PROJECT_VERSION from
-        // CMakeLists.txt, see Application.cpp), no natural-language words,
-        // so it doesn't need qsTr()/translation.
-        Text {
-            visible: root.versionLabel.length > 0
-            Layout.leftMargin: theme.spacingLarge
-            Layout.bottomMargin: theme.spacingSmall
-            text: "v" + root.versionLabel
-            color: theme.textDisabled
-            font.pixelSize: theme.fontSizeSmall
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: 9
+            Layout.rightMargin: 9
+            Layout.preferredHeight: 1
+            color: root.theme.border
         }
+
+        NavigationRow {
+            page: "settings"
+            text: qsTr("Settings")
+        }
+
+        Label {
+            visible: root.versionLabel.length > 0
+            Layout.leftMargin: 12
+            Layout.topMargin: 5
+            text: "v" + root.versionLabel
+            color: root.theme.textSecondary
+            font.pixelSize: root.theme.fontSizeSmall
+        }
+    }
+
+    component NavigationRow: ItemDelegate {
+        id: row
+        required property string page
+        readonly property bool current: root.currentPage === page
+        Layout.fillWidth: true
+        Layout.preferredHeight: 40
+        leftPadding: 11
+        rightPadding: 10
+        hoverEnabled: true
+        Accessible.selected: current
+
+        background: Rectangle {
+            radius: root.theme.radiusSmall
+            color: row.current ? root.theme.accentMuted
+                   : row.hovered ? root.theme.surfaceAlt : "transparent"
+            border.width: row.visualFocus ? 2 : 0
+            border.color: root.theme.accent
+
+            Rectangle {
+                visible: row.current
+                anchors.left: parent.left
+                anchors.leftMargin: 3
+                anchors.verticalCenter: parent.verticalCenter
+                width: 3
+                height: 17
+                radius: 1.5
+                color: root.theme.accent
+            }
+        }
+
+        contentItem: RowLayout {
+            spacing: 10
+            NavigationIcon {
+                kind: row.page
+                ink: row.current ? root.theme.accent : root.theme.textSecondary
+                opacity: row.enabled ? 1 : 0.65
+            }
+            Label {
+                Layout.fillWidth: true
+                text: row.text
+                color: row.current ? root.theme.accent
+                       : row.enabled ? root.theme.textPrimary : root.theme.textDisabled
+                font.pixelSize: root.theme.fontSizeBase
+                font.weight: row.current ? Font.DemiBold : Font.Normal
+                elide: Text.ElideRight
+            }
+        }
+        onClicked: root.pageSelected(page)
     }
 }

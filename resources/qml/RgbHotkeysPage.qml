@@ -12,15 +12,9 @@ import QtQuick.Layouts
 // keyboard's own firmware can turn on/switch/cycle lighting LOCALLY, with
 // no software involved, if a key is assigned one of the special quantum
 // codes (RGB_TOG/RGB_MOD/...). This keyboard already has such keys "out
-// of the box" (see the user's zuoya_gmk104.layout.json — RGB_TOG sits
-// next to the spacebar), but the position encoding of these factory keys
-// within the overall geometric layout model (KeyboardLayoutModel) is not
-// yet confirmed (the key-matrix scan order does not match the visible key
-// order — see PROTOCOL.md) — so it's not possible here to reliably show
-// "this factory key already does RGB_TOG". However, it IS possible to
-// RELIABLY assign any of these functions to any already-confirmed
-// (assignable) key in the layout — via the same mechanism used for
-// regular key remapping on KeyMappingPage.
+// of the box" (see the user's zuoya_gmk104.layout.json). Existing RGB
+// and macro assignments are read from the selected layer. Assignments
+// without a confirmed physical key are displayed by matrix slot.
 //
 // Code values — see core::protocol::rgbControlKeycodeCatalog() and
 // PROTOCOL.md: some (RGB_TOG/RGB_MOD/RGB_SPI/RGB_SPD) are confirmed both
@@ -35,6 +29,12 @@ Item {
     required property var deviceViewModel
     required property var layoutModel
     required property var keymapViewModel
+
+    onVisibleChanged: {
+        if (visible && deviceViewModel.isReady && !keymapViewModel.loading) {
+            keymapViewModel.reload()
+        }
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -81,11 +81,11 @@ Item {
                 }
                 Repeater {
                     model: root.keymapViewModel.layerCount
-                    delegate: Button {
+                    delegate: ConfiguratorButton {
                         required property int index
                         text: qsTr("Layer %1").arg(index)
                         highlighted: root.keymapViewModel.currentLayer === index
-                        enabled: !root.keymapViewModel.loading
+                        enabled: root.deviceViewModel.isReady && !root.keymapViewModel.loading
                         onClicked: root.keymapViewModel.setCurrentLayer(index)
                     }
                 }
@@ -117,6 +117,7 @@ Item {
                     clip: true
                     interactive: keyboardView.implicitWidth > width || keyboardView.implicitHeight > height
                     ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
 
                     // See KeyMappingPage.qml — the same centering container,
                     // so the keyboard doesn't stick to the card's corner,
@@ -143,6 +144,7 @@ Item {
 
         // --- Right panel: selected key + RGB function palette -----------
         ColumnLayout {
+            Layout.minimumWidth: 180
             Layout.preferredWidth: 300
             Layout.fillHeight: true
             spacing: theme.spacingMedium
@@ -162,6 +164,8 @@ Item {
                     spacing: 2
 
                     Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
                         text: root.keymapViewModel.selectedKeyCount > 0
                             ? root.keymapViewModel.selectedKeyLabel
                             : qsTr("No key selected")
@@ -170,20 +174,63 @@ Item {
                         font.bold: true
                     }
                     Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
                         visible: root.keymapViewModel.selectedKeyCount === 1
                         text: qsTr("Current: %1").arg(root.keymapViewModel.selectedKeyBinding)
                         color: theme.textSecondary
                         font.pixelSize: theme.fontSizeSmall
                     }
                     Text {
+                        Layout.fillWidth: true
                         visible: root.keymapViewModel.selectedKeyCount > 0 &&
                                  !root.keymapViewModel.selectedKeyAssignable
                         text: qsTr("This key's protocol offset is not confirmed yet — cannot reassign")
                         color: theme.warning
                         font.pixelSize: theme.fontSizeSmall
                         wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
                     }
+                }
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Assigned hotkeys and macros")
+                color: theme.textPrimary
+                font.weight: Font.DemiBold
+            }
+
+            Label {
+                visible: root.keymapViewModel.layerLoaded && !root.keymapViewModel.loading
+                         && assignments.count === 0
+                text: qsTr("No RGB hotkeys or macros assigned on this layer.")
+                color: theme.textSecondary
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+
+            ListView {
+                id: assignments
+                visible: !root.keymapViewModel.loading && count > 0
+                Layout.fillWidth: true
+                readonly property int rowHeight: 36
+                readonly property int visibleRows: root.keymapViewModel.selectedKeyAssignable ? 2 : 4
+                Layout.preferredHeight: Math.min(count, visibleRows) * rowHeight
+                clip: true
+                model: root.keymapViewModel.assignedBindings
+                ScrollBar.vertical: ScrollBar {}
+
+                delegate: Label {
+                    required property var modelData
+                    width: ListView.view.width - 12
+                    height: assignments.rowHeight
+                    text: modelData.keyLabel + " — " + modelData.bindingLabel
+                    color: theme.textPrimary
+                    verticalAlignment: Text.AlignVCenter
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
                 }
             }
 
@@ -198,6 +245,8 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: root.keymapViewModel.selectedKeyAssignable
+                enabled: root.deviceViewModel.isReady && root.keymapViewModel.layerLoaded
+                         && !root.keymapViewModel.loading
                 clip: true
                 spacing: theme.spacingSmall
                 model: root.keymapViewModel.rgbControlKeycodeCatalog()

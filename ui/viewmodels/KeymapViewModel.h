@@ -43,6 +43,8 @@ class KeymapViewModel final : public QObject {
     Q_PROPERTY(int layerCount READ layerCount NOTIFY layerCountChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
+    Q_PROPERTY(bool layerLoaded READ layerLoaded NOTIFY assignedBindingsChanged)
+    Q_PROPERTY(QVariantList assignedBindings READ assignedBindings NOTIFY assignedBindingsChanged)
 
     Q_PROPERTY(int selectedKeyCount READ selectedKeyCount NOTIFY selectionInfoChanged)
     Q_PROPERTY(QString selectedKeyLabel READ selectedKeyLabel NOTIFY selectionInfoChanged)
@@ -57,6 +59,8 @@ public:
     [[nodiscard]] int layerCount() const { return layerCount_; }
     [[nodiscard]] bool loading() const { return loading_; }
     [[nodiscard]] QString statusMessage() const { return statusMessage_; }
+    [[nodiscard]] bool layerLoaded() const { return !currentLayerBuffer_.empty(); }
+    [[nodiscard]] QVariantList assignedBindings() const { return assignedBindings_; }
 
     [[nodiscard]] int selectedKeyCount() const;
     [[nodiscard]] QString selectedKeyLabel() const;
@@ -88,6 +92,7 @@ signals:
     void layerCountChanged();
     void loadingChanged();
     void statusMessageChanged();
+    void assignedBindingsChanged();
     void selectionInfoChanged();
 
 private:
@@ -103,7 +108,8 @@ private:
     bool loading_ = false;
     QString statusMessage_;
 
-    std::vector<uint8_t> currentLayerBuffer_; // 252 bytes, raw
+    std::vector<uint8_t> currentLayerBuffer_;
+    QVariantList assignedBindings_;
 };
 
 } // namespace zuoya::ui

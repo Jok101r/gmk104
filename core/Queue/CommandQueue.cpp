@@ -51,13 +51,17 @@ uint32_t CommandQueue::enqueue(DeviceCommand command) {
     const uint32_t id = command.id;
     {
         std::lock_guard lock(mutex_);
-        if (command.priority == CommandPriority::High) {
-            highPriorityQueue_.push_back(std::move(command));
-        } else {
-            normalPriorityQueue_.push_back(std::move(command));
+        if (!stopRequested_) {
+            auto& queue = command.priority == CommandPriority::High ? highPriorityQueue_
+                                                                    : normalPriorityQueue_;
+            queue.push_back(std::move(command));
+            cv_.notify_one();
+            return id;
         }
     }
-    cv_.notify_one();
+    if (command.callback) {
+        command.callback(Error{ErrorCode::Cancelled, "Command queue stopped"});
+    }
     return id;
 }
 

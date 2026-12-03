@@ -25,7 +25,7 @@ are built in CI on a git tag of the form `vX.Y.Z` — see
     Gatekeeper policy change on a newer macOS), the fix is the same
     either way: drag the `.app` to `/Applications`, then in Terminal:
     ```bash
-    xattr -cr "/Applications/Zuoya Keyboard Configurator.app"
+    xattr -cr "/Applications/GMK104 Zuoya Configurator.app"
     ```
   - Getting rid of the right-click warning entirely requires a real
     Apple Developer ID certificate ($99/year) plus notarization

@@ -1,10 +1,13 @@
 #include "ui/viewmodels/KeymapViewModel.h"
 
+#include <algorithm>
+
 #include <QMap>
 #include <QMetaObject>
 #include <QVariantMap>
 
 #include "core/Protocol/QmkKeycodes.h"
+#include "ui/models/KeyboardLayout.h"
 
 namespace zuoya::ui {
 
@@ -31,12 +34,6 @@ QString categoryName(KeyCategory category) {
 KeymapViewModel::KeymapViewModel(std::shared_ptr<core::DeviceManager> manager,
                                   KeyboardLayoutModel* layoutModel, QObject* parent)
     : QObject(parent), manager_(std::move(manager)), layoutModel_(layoutModel) {
-    layerCount_ = static_cast<int>(manager_->capabilities().layerCount);
-    if (layerCount_ <= 0) {
-        layerCount_ = 1; // sensible minimum so the UI isn't empty before the first sync
-    }
-    emit layerCountChanged();
-
     if (layoutModel_) {
         connect(layoutModel_, &KeyboardLayoutModel::selectionChanged, this,
                 &KeymapViewModel::selectionInfoChanged);
@@ -55,7 +52,7 @@ void KeymapViewModel::setStatusMessage(QString message) {
 }
 
 void KeymapViewModel::setCurrentLayer(int layer) {
-    if (layer < 0 || layer >= layerCount_ || layer == currentLayer_) {
+    if (loading_ || layer < 0 || layer >= layerCount_ || layer == currentLayer_) {
         return;
     }
     currentLayer_ = layer;
@@ -65,23 +62,35 @@ void KeymapViewModel::setCurrentLayer(int layer) {
 
 void KeymapViewModel::reload() {
     setLoading(true);
-    setStatusMessage(tr("Reading layer %1 from the keyboard…").arg(currentLayer_));
+    const int layerCount = static_cast<int>(manager_->capabilities().layerCount);
+    if (layerCount_ != layerCount) {
+        layerCount_ = layerCount;
+        emit layerCountChanged();
+    }
+    if (currentLayer_ >= layerCount_) {
+        currentLayer_ = 0;
+        emit currentLayerChanged();
+    }
+    const int layer = currentLayer_;
+    setStatusMessage(tr("Reading layer %1 from the keyboard…").arg(layer));
 
     manager_->readKeymapLayer(
-        static_cast<uint8_t>(currentLayer_), [this](core::Result<std::vector<uint8_t>> result) {
+        static_cast<uint8_t>(layer), [this, layer](core::Result<std::vector<uint8_t>> result) {
             QMetaObject::invokeMethod(
                 this,
-                [this, result]() {
-                    setLoading(false);
+                [this, layer, result]() {
+                    if (layer != currentLayer_) return;
                     if (result.hasError()) {
+                        applyLayerBuffer({});
                         setStatusMessage(tr("Failed to read layer %1: %2")
-                                              .arg(currentLayer_)
+                                              .arg(layer)
                                               .arg(QString::fromStdString(
                                                   result.error().toLogString())));
-                        return;
+                    } else {
+                        applyLayerBuffer(result.value());
+                        setStatusMessage(tr("Layer %1 loaded").arg(layer));
                     }
-                    applyLayerBuffer(result.value());
-                    setStatusMessage(tr("Layer %1 loaded").arg(currentLayer_));
+                    setLoading(false);
                 },
                 Qt::QueuedConnection);
         });
@@ -89,13 +98,14 @@ void KeymapViewModel::reload() {
 
 void KeymapViewModel::applyLayerBuffer(const std::vector<uint8_t>& buffer) {
     currentLayerBuffer_ = buffer;
-    if (!layoutModel_) return;
-
+    const auto& layout = confirmedZuoyaGmk104Layout();
+    QVariantList assignments;
     QMap<int, QString> labels;
     for (size_t offset = 0; offset + 1 < buffer.size(); offset += 2) {
         const auto code = static_cast<uint16_t>((buffer[offset] << 8) | buffer[offset + 1]);
+        const auto info = core::protocol::findKeycode(code);
         QString label;
-        if (code >= 0x7702 && code <= 0x7711) {
+        if (info && info->category == KeyCategory::Macro) {
             // Translated label — same logic as in keycodeCatalog()
             // below (not info->label from the C++ catalog directly), otherwise
             // the "Current:" field here showed the untranslated English "Macro N",
@@ -103,14 +113,29 @@ void KeymapViewModel::applyLayerBuffer(const std::vector<uint8_t>& buffer) {
             // "Макрос N") for the same slot (user complaint). Base 0x7702, NOT 0x7700 — see
             // QmkKeycodes.h.
             label = tr("Macro %1").arg(code - 0x7702 + 1);
-        } else if (auto info = core::protocol::findKeycode(code); info.has_value()) {
+        } else if (info) {
             label = QString::fromStdString(info->label);
         } else {
             label = code == 0 ? QStringLiteral("—") : tr("0x%1").arg(code, 4, 16, QChar('0'));
         }
         labels[static_cast<int>(offset)] = label;
+
+        if (info && (info->category == KeyCategory::RgbControl ||
+                     info->category == KeyCategory::Macro)) {
+            const auto key = std::find_if(layout.begin(), layout.end(), [offset](const auto& entry) {
+                return entry.layerBufferOffset == offset;
+            });
+            const auto keyLabel = key == layout.end()
+                ? tr("Matrix slot %1").arg(offset / 2 + 1)
+                : QString::fromStdString(key->label);
+            assignments.append(QVariantMap{{"keyLabel", keyLabel}, {"bindingLabel", label}});
+        }
     }
-    layoutModel_->setBindingLabels(labels);
+    if (layoutModel_) {
+        layoutModel_->setBindingLabels(labels);
+    }
+    assignedBindings_ = std::move(assignments);
+    emit assignedBindingsChanged();
     emit selectionInfoChanged();
 }
 
@@ -194,7 +219,7 @@ QVariantList KeymapViewModel::rgbControlKeycodeCatalog() const {
 }
 
 void KeymapViewModel::assignKeycodeToSelection(int code) {
-    if (!layoutModel_ || !selectedKeyAssignable()) {
+    if (!layoutModel_ || loading_ || !layerLoaded() || !selectedKeyAssignable()) {
         return;
     }
     const auto rows = layoutModel_->selectedRows();

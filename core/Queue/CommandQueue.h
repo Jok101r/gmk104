@@ -80,10 +80,8 @@ struct DeviceCommand {
     // before (preserves the old behavior for existing callers).
     std::function<bool(const std::vector<uint8_t>&)> responseValidator;
 
-    // Invoked on the queue's worker thread (NOT on the calling thread) —
-    // if the result needs to be delivered to the UI thread, that is the
-    // caller's responsibility (e.g. via a Qt signal on the
-    // DeviceManager/ViewModel side).
+    // Executed on the worker thread for processed commands. Cancellation
+    // can invoke the callback on the thread that requested or rejected it.
     std::function<void(Result<std::vector<uint8_t>>)> callback;
 };
 
@@ -107,7 +105,8 @@ public:
 
     [[nodiscard]] bool isRunning() const noexcept;
 
-    // Returns the command's final id (see DeviceCommand::id).
+    // Returns the command's final id. After stop(), new commands receive
+    // Cancelled immediately until the queue is started again.
     uint32_t enqueue(DeviceCommand command);
 
     // Cancels a command if it hasn't started executing yet (not in-flight).

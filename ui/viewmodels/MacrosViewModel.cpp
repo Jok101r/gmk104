@@ -165,13 +165,15 @@ QVariant MacrosViewModel::data(const QModelIndex& index, int role) const {
             return {};
         case DescriptionRole:
             return describeEvent(event);
+        case DelayMsRole:
+            return event.delayMs;
         default:
             return {};
     }
 }
 
 QHash<int, QByteArray> MacrosViewModel::roleNames() const {
-    return {{EventTypeRole, "eventType"}, {DescriptionRole, "description"}};
+    return {{EventTypeRole, "eventType"}, {DescriptionRole, "description"}, {DelayMsRole, "delayMs"}};
 }
 
 QVector<MacroEvent>& MacrosViewModel::currentEvents() {
@@ -225,6 +227,18 @@ void MacrosViewModel::addDelay(int ms) {
     beginInsertRows(QModelIndex(), row, row);
     currentEvents().push_back(MacroEvent{MacroEventType::Delay, 0, ms, {}});
     endInsertRows();
+}
+
+void MacrosViewModel::setEventDelay(int row, int ms) {
+    auto& events = currentEvents();
+    if (loading_ || row < 0 || row >= events.size() || ms < 0) return;
+
+    auto& event = events[row];
+    if (event.type != MacroEventType::Delay || event.delayMs == ms) return;
+
+    event.delayMs = ms;
+    const auto changed = index(row);
+    emit dataChanged(changed, changed, {DelayMsRole, DescriptionRole});
 }
 
 void MacrosViewModel::addText(const QString& text) {

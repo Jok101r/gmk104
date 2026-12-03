@@ -17,9 +17,19 @@ ApplicationWindow {
     minimumWidth: 860
     minimumHeight: 560
     visible: true
-    title: qsTr("Zuoya Keyboard Configurator")
+    title: appDisplayName
 
     property string currentPage: "dashboard"
+
+    Connections {
+        target: appDeviceViewModel
+
+        function onConnectionStateChanged() {
+            if (!appDeviceViewModel.isReady && root.currentPage === "keyboard") {
+                root.currentPage = "dashboard"
+            }
+        }
+    }
 
     Theme { id: theme; dark: appThemeManager.dark }
 
@@ -44,7 +54,7 @@ ApplicationWindow {
     // the controls themselves).
     palette.button: theme.controlSurface
     palette.buttonText: theme.textPrimary
-    palette.highlight: theme.accent
+    palette.highlight: theme.accentAction
     palette.highlightedText: "#ffffff"
     palette.placeholderText: theme.textDisabled
     palette.mid: theme.controlBorder
@@ -54,7 +64,7 @@ ApplicationWindow {
     // Basic/*.qml) is now the accent blue instead of gray: otherwise
     // "on"/"scrolled" was visually indistinguishable from the background
     // (user complaint — couldn't tell if it was on).
-    palette.dark: theme.accent
+    palette.dark: theme.accentAction
     palette.light: theme.controlBorder
     palette.shadow: theme.controlBorder
 
@@ -65,7 +75,7 @@ ApplicationWindow {
         spacing: 0
 
         Sidebar {
-            Layout.preferredWidth: 200
+            Layout.preferredWidth: 214
             Layout.fillHeight: true
             theme: theme
             deviceViewModel: appDeviceViewModel
@@ -111,11 +121,13 @@ ApplicationWindow {
                         theme: theme
                         deviceViewModel: appDeviceViewModel
                         layoutModel: appKeyboardLayoutModel
+                        onLightingRequested: root.currentPage = "keyboard"
                     }
                     KeyboardPage {
                         theme: theme
                         deviceViewModel: appDeviceViewModel
                         keyboardSettingsViewModel: appKeyboardSettingsViewModel
+                        keyRects: appKeyboardLayoutModel.keyRects
                     }
                     LightingPage {
                         theme: theme

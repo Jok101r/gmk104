@@ -1,4 +1,4 @@
-# release.yml — Zuoya Keyboard Configurator
+# release.yml — GMK104 Zuoya Configurator
 #
 # Builds installers for all three platforms directly on GitHub-hosted
 # runners and publishes them as a GitHub Release. This is independent of
@@ -100,7 +100,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           macdeployqt build/app/zuoya-configurator.app -qmldir=resources/qml
           mkdir dmg-root
-          cp -R build/app/zuoya-configurator.app "dmg-root/Zuoya Keyboard Configurator.app"
+          cp -R build/app/zuoya-configurator.app "dmg-root/GMK104 Zuoya Configurator.app"
           # Ad-hoc signature (no Apple Developer ID, no notarization —
           # see installer/README.md): free, doesn't remove Gatekeeper's
           # warning entirely, but turns the harsher "... is damaged and
@@ -110,10 +110,10 @@ jobs:
           # unsigned build downloaded via a browser. --deep re-signs the
           # Qt frameworks/plugins macdeployqt just bundled inside the
           # .app, not just the outer wrapper.
-          codesign --force --deep --sign - "dmg-root/Zuoya Keyboard Configurator.app"
-          codesign --verify --deep --strict --verbose=2 "dmg-root/Zuoya Keyboard Configurator.app"
+          codesign --force --deep --sign - "dmg-root/GMK104 Zuoya Configurator.app"
+          codesign --verify --deep --strict --verbose=2 "dmg-root/GMK104 Zuoya Configurator.app"
           ln -s /Applications dmg-root/Applications
-          hdiutil create -volname "Zuoya Keyboard Configurator" -srcfolder dmg-root \
+          hdiutil create -volname "GMK104 Zuoya Configurator" -srcfolder dmg-root \
             -ov -format UDZO "zuoya-configurator-${VERSION}-macos.dmg"
       - uses: actions/upload-artifact@v4
         with:
@@ -225,7 +225,7 @@ jobs:
           cat > AppDir/usr/share/applications/zuoya-configurator.desktop << 'EOF'
           [Desktop Entry]
           Type=Application
-          Name=Zuoya Keyboard Configurator
+          Name=GMK104 Zuoya Configurator
           Exec=zuoya-configurator
           Icon=zuoya-configurator
           Categories=Utility;
@@ -236,7 +236,7 @@ jobs:
           export APPIMAGE_EXTRACT_AND_RUN=1
           export QML_SOURCES_PATHS="$(pwd)/resources/qml"
           ./linuxdeploy --appdir AppDir --plugin qt --output appimage
-          mv Zuoya*.AppImage "zuoya-configurator-${VERSION}-linux-x86_64.AppImage"
+          mv GMK104*.AppImage "zuoya-configurator-${VERSION}-linux-x86_64.AppImage"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-installer
@@ -260,7 +260,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: "Zuoya Keyboard Configurator ${{ github.ref_name }}"
+          name: "GMK104 Zuoya Configurator ${{ github.ref_name }}"
           files: |
             dist/macos-installer/*.dmg
             dist/windows-installer/*.exe

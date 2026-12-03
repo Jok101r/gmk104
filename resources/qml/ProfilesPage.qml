@@ -70,14 +70,14 @@ Item {
                 }
             }
 
-            Button {
+            ConfiguratorButton {
                 Layout.fillWidth: true
                 text: qsTr("Create from Device")
                 enabled: root.deviceViewModel.isReady
                 onClicked: root.profilesViewModel.createFromDevice(
                     qsTr("Profile %1").arg(new Date().toLocaleTimeString()))
             }
-            Button {
+            ConfiguratorButton {
                 Layout.fillWidth: true
                 text: qsTr("Import…")
                 onClicked: importDialog.open()
@@ -104,18 +104,18 @@ Item {
                 columnSpacing: theme.spacingMedium
                 rowSpacing: theme.spacingMedium
 
-                Button {
+                ConfiguratorButton {
                     Layout.fillWidth: true
                     text: qsTr("Apply to Device")
                     enabled: root.deviceViewModel.isReady && !root.profilesViewModel.loading
                     onClicked: root.profilesViewModel.applyCurrentToDevice()
                 }
-                Button {
+                ConfiguratorButton {
                     Layout.fillWidth: true
                     text: qsTr("Duplicate")
                     onClicked: root.profilesViewModel.duplicateCurrent()
                 }
-                Button {
+                ConfiguratorButton {
                     Layout.fillWidth: true
                     text: qsTr("Export…")
                     onClicked: {
@@ -130,7 +130,7 @@ Item {
                         exportDialog.open()
                     }
                 }
-                Button {
+                ConfiguratorButton {
                     Layout.fillWidth: true
                     text: qsTr("Delete")
                     onClicked: root.profilesViewModel.deleteCurrent()
