@@ -11,6 +11,9 @@
 #ifdef __APPLE__
 #include "platform/macos/MacDeviceDiscovery.h"
 #include "platform/macos/MacKeyboardTransport.h"
+#elif defined(_WIN32)
+#include "platform/windows/WindowsDeviceDiscovery.h"
+#include "platform/windows/WindowsKeyboardTransport.h"
 #endif
 
 namespace zuoya::app {
@@ -67,6 +70,12 @@ void Application::initDeviceManager() {
         return std::make_unique<zuoya::platform::macos::MacKeyboardTransport>();
     };
     logger_->info("Application", "Using real macOS HID transport (IOKit)");
+#elif defined(_WIN32) && !defined(ZUOYA_USE_MOCK_DEVICE)
+    discovery_ = std::make_shared<zuoya::platform::windows::WindowsDeviceDiscovery>();
+    transportFactory = []() -> std::unique_ptr<core::IKeyboardTransport> {
+        return std::make_unique<zuoya::platform::windows::WindowsKeyboardTransport>();
+    };
+    logger_->info("Application", "Using real Windows HID transport (SetupAPI + hid.dll)");
 #else
     // ZUOYA_USE_MOCK_DEVICE, or a platform without a transport implementation
     // (Windows/Linux, Phase 12) — use Mock so the UI can be
